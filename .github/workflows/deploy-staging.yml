@@ -1,7 +1,7 @@
 name: Deploy ReGBY Web staging
 
 # Every push to `staging` builds against the staging broker (.env.staging) and
-# uploads to https://nostr.box/regby-staging/. No release, tag or changelog:
+# uploads to https://nostr.box/regby-demo/. No release, tag or changelog:
 # those belong to main (deploy.yml). Same host and secrets as production except
 # the path, DEPLOY_PATH_STAGING.
 on:
@@ -24,6 +24,11 @@ jobs:
     # A manual run from any other branch would upload that branch as staging.
     if: github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
+    # The folder the site is served from, named once: SITE_URL is built from
+    # it and the deploy guard checks DEPLOY_PATH against it. Must match the
+    # --base of `build:staging` in package.json.
+    env:
+      SITE_DIR: regby-demo
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -52,19 +57,18 @@ jobs:
         run: npm run build:staging
 
       # The upload deletes whatever DEPLOY_PATH holds that the build lacks, so
-      # it must be the staging folder alone: never a docroot, whose site would
-      # be wiped.
-      - name: Deploy to nostr.box/regby-staging
+      # it must be SITE_DIR alone: never a docroot, whose site would be wiped.
+      - name: Deploy to nostr.box/${{ env.SITE_DIR }}
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH_STAGING }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          SITE_URL: https://nostr.box/regby-staging/
+          SITE_URL: https://nostr.box/${{ env.SITE_DIR }}/
         run: |
-          if [ "$(basename "${DEPLOY_PATH:-}")" != regby-staging ]; then
-            echo "::error::DEPLOY_PATH_STAGING must be set and end in /regby-staging, the folder the site is served from"
+          if [ "$(basename "$DEPLOY_PATH")" != "$SITE_DIR" ]; then
+            echo "::error::DEPLOY_PATH_STAGING must be set and end in /$SITE_DIR, the folder the site is served from"
             exit 1
           fi
           scripts/deploy-sftp.sh
