@@ -46,6 +46,11 @@ every push builds with `npm run build:staging` (the staging broker key from
 https://nostr.box/regby-staging/. No release or tag. Both workflows upload
 through [scripts/deploy-sftp.sh](scripts/deploy-sftp.sh).
 
+Every pull request into `main`, `staging` or `staging-2` runs
+[.github/workflows/checks.yml](.github/workflows/checks.yml): typecheck,
+tests and a build against the target branch's broker key, so a broken build
+shows on the pull request before the merge deploys it.
+
 Repo secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` (the docroot),
 `DEPLOY_PATH_STAGING` (the `regby-staging` folder in nostr.box's docroot,
 emptied of anything the build lacks on every deploy), `DEPLOY_SSH_KEY`,
