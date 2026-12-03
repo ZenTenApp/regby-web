@@ -1,19 +1,22 @@
 name: Deploy ReGBY Web staging
 
-# Every push to `staging` builds against the staging broker (.env.staging) and
-# uploads to https://nostr.box/regby-demo/. No release, tag or changelog:
-# those belong to main (deploy.yml). Same host and secrets as production except
-# the path, DEPLOY_PATH_STAGING.
+# Every push to a staging branch builds against that branch's broker
+# (.env.<branch>) and uploads to its own folder: `staging` to
+# https://nostr.box/regby-demo/, `staging-2` to https://nostr.box/regby-demo-2/.
+# No release, tag or changelog: those belong to main (deploy.yml). Same host
+# and secrets as production except the path: DEPLOY_PATH_STAGING and
+# DEPLOY_PATH_STAGING_2.
 on:
   push:
     branches:
       - staging
+      - staging-2
   workflow_dispatch:
 
-# A newer push supersedes an in-flight run, so an older bundle never lands on
-# top of a newer one.
+# A newer push to the same branch supersedes an in-flight run, so an older
+# bundle never lands on top of a newer one.
 concurrency:
-  group: deploy-staging
+  group: deploy-${{ github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -22,13 +25,15 @@ permissions:
 jobs:
   deploy:
     # A manual run from any other branch would upload that branch as staging.
-    if: github.ref == 'refs/heads/staging'
+    if: contains(fromJSON('["refs/heads/staging", "refs/heads/staging-2"]'), github.ref)
     runs-on: ubuntu-latest
-    # The folder the site is served from, named once: SITE_URL is built from
-    # it and the deploy guard checks DEPLOY_PATH against it. Must match the
-    # --base of `build:staging` in package.json.
+    # Per staging branch, named once: the folder the site is served from (the
+    # build's base path, SITE_URL, and what the deploy guard checks
+    # DEPLOY_PATH against), and the secret holding that folder's path on the
+    # host.
     env:
-      SITE_DIR: regby-demo
+      SITE_DIR: ${{ fromJSON('{"staging":"regby-demo","staging-2":"regby-demo-2"}')[github.ref_name] }}
+      PATH_SECRET: ${{ fromJSON('{"staging":"DEPLOY_PATH_STAGING","staging-2":"DEPLOY_PATH_STAGING_2"}')[github.ref_name] }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,10 +56,12 @@ jobs:
       # The footer names the build: the last release plus this run, so a
       # staging bundle is never mistaken for the release it started from.
       - name: Set staging version
-        run: npm version "$(node -p 'require("./package.json").version')-staging.${{ github.run_number }}" --no-git-tag-version
+        run: npm version "$(node -p 'require("./package.json").version')-$GITHUB_REF_NAME.${{ github.run_number }}" --no-git-tag-version
 
+      # The branch's build: its mode loads .env.<branch>, its base is SITE_DIR.
+      # npm appends the flags to the script's last command, `vite build`.
       - name: Build
-        run: npm run build:staging
+        run: npm run build -- --mode "$GITHUB_REF_NAME" --base "/$SITE_DIR/"
 
       # The upload deletes whatever DEPLOY_PATH holds that the build lacks, so
       # it must be SITE_DIR alone: never a docroot, whose site would be wiped.
@@ -62,13 +69,13 @@ jobs:
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH_STAGING }}
+          DEPLOY_PATH: ${{ secrets[env.PATH_SECRET] }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           SITE_URL: https://nostr.box/${{ env.SITE_DIR }}/
         run: |
           if [ "$(basename "$DEPLOY_PATH")" != "$SITE_DIR" ]; then
-            echo "::error::DEPLOY_PATH_STAGING must be set and end in /$SITE_DIR, the folder the site is served from"
+            echo "::error::$PATH_SECRET must be set and end in /$SITE_DIR, the folder the site is served from"
             exit 1
           fi
           scripts/deploy-sftp.sh
