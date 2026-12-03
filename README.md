@@ -49,6 +49,11 @@ build's base path. No release or tag. To build staging-2 locally:
 `npm run build -- --mode staging-2 --base /regby-demo-2/`. All of them upload
 through [scripts/deploy-sftp.sh](scripts/deploy-sftp.sh).
 
+Every pull request into `main`, `staging` or `staging-2` runs
+[.github/workflows/checks.yml](.github/workflows/checks.yml): typecheck,
+tests and a build against the target branch's broker key, so a broken build
+shows on the pull request before the merge deploys it.
+
 Repo secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` (the docroot),
 `DEPLOY_PATH_STAGING` (the `regby-demo` folder in nostr.box's docroot,
 emptied of anything the build lacks on every deploy), `DEPLOY_PATH_STAGING_2`

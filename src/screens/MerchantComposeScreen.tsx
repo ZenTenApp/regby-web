@@ -1,6 +1,6 @@
 /** Merchant step 1: the text to share, then mint a code for it. */
 import { Clipboard, X } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { Page, ScreenHeader } from '@/components/Layout';
 import { Spinner } from '@/components/Spinner';
@@ -8,10 +8,11 @@ import { Switch } from '@/components/Switch';
 import { ICON_SIZE } from '@/components/icon';
 import { CLIPBOARD_BLOCKED_TEXT, readClipboard } from '@/lib/clipboard';
 import { useAction } from '@/lib/use-action';
-import { regbyErrorText } from '@/services/regby/protocol';
+import { fitsRelays, regbyErrorText } from '@/services/regby/protocol';
 
-/** A client-side cap that keeps the text comfortably inside one QR. */
-const MAX_CHARS = 2048;
+/** A round cap under the relays' limit for plain letters (1053). Line breaks,
+ *  quotes and other scripts take more room, so the fit is also checked live. */
+const MAX_CHARS = 1000;
 
 interface MerchantComposeScreenProps {
   draft: string;
@@ -26,6 +27,8 @@ export function MerchantComposeScreen({ draft, onDraft, showQr, onShowQr, onGene
   const { run, busy, error, setError } = useAction(onGenerate, regbyErrorText);
   const [pasteError, setPasteError] = useState(false);
   const full = draft.length >= MAX_CHARS;
+  // Under the character cap yet too big once wrapped: refuse before minting, not after.
+  const fits = useMemo(() => fitsRelays(draft), [draft]);
 
   const paste = async () => {
     const text = await readClipboard();
@@ -61,11 +64,15 @@ export function MerchantComposeScreen({ draft, onDraft, showQr, onShowQr, onGene
         />
       </div>
       <div className="field-footer">
-        <div id="content-count" className="field-count" data-full={full}>
+        <div id="content-count" className="field-count" data-full={full || !fits}>
           <span>
             {draft.length}/{MAX_CHARS}
           </span>
-          {full && <span role="status">Limit reached, {MAX_CHARS} characters maximum.</span>}
+          {fits ? (
+            full && <span role="status">Limit reached, {MAX_CHARS} characters maximum.</span>
+          ) : (
+            <span role="status">Too long to send: line breaks, quotes and some characters take extra room.</span>
+          )}
         </div>
         {/* One action at a time: an empty field can only be pasted into, a filled one only cleared. */}
         {draft === '' ? (
@@ -102,7 +109,7 @@ export function MerchantComposeScreen({ draft, onDraft, showQr, onShowQr, onGene
         <button
           type="button"
           className="btn"
-          disabled={busy}
+          disabled={busy || !fits}
           onClick={() => void run(draft)}
         >
           {busy && <Spinner />}

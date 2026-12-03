@@ -1,0 +1,54 @@
+name: Checks
+
+# Every pull request into a deployed branch (main, staging, staging-2) is
+# typechecked, tested and built before it merges, so a red build shows on the
+# pull request instead of failing the deploy after the merge. The build uses
+# the target branch's broker key (.env.production, .env.<branch>), the one its
+# deploy will use. Meant as a required check on those branches (Settings >
+# Branches > Require status checks): "Typecheck, test and build".
+on:
+  pull_request:
+    branches: [main, staging, staging-2]
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request replaces the running checks.
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, test and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      # main builds in Vite's default mode, production; a staging branch in the
+      # mode named after it.
+      - name: Build
+        env:
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE" = main ]; then
+            npm run build
+          else
+            npm run build -- --mode "$BASE"
+          fi
