@@ -4,6 +4,10 @@
  * gift wrapped (kind 1059, signed by a one-time key). Relays see only who a
  * wrap is for; the sender, intent, code and pairing travel inside.
  *
+ * As NIP-17 asks, every message is wrapped twice: once for the broker and once
+ * for the sender, so the user's other NIP-17 clients show the request next to
+ * the broker's replies.
+ *
  * Two rules nostr-tools' `nip59` does not follow, and the broker relies on:
  *   - a wrap carries the message's real time, not one backdated up to two
  *     days: the broker reads only recent wraps;
@@ -102,9 +106,25 @@ function wrapSeal(seal: VerifiedEvent, recipient: string, wrapTags: readonly str
   }
 }
 
+/** `message` sealed by the signer for `peer` alone and wrapped for them. */
+async function sealAndWrap(
+  signer: Signer,
+  nip44: Cipher,
+  message: ChatMessage,
+  peer: string,
+  wrapTags: readonly string[][],
+): Promise<VerifiedEvent> {
+  const sealed = await nip44.encrypt(peer, JSON.stringify(message));
+  const seal = await signer.signEvent(sealTemplate(sealed, message.created_at));
+  return wrapSeal(seal, peer, wrapTags);
+}
+
 /**
  * Seal `template` with the signer's key and wrap it for `recipient`. Returns
- * the wrap to publish and the message's id, which the reply names in `e`.
+ * the wrap to publish, the message's id, which the reply names in `e`, and
+ * `buildCopy`, which seals and wraps the same message for the signer:
+ * NIP-17's sender copy. Built only when called, so an extension signer's
+ * prompts for it can wait until the request is done with.
  */
 export async function wrapMessage(
   signer: Signer,
@@ -112,14 +132,13 @@ export async function wrapMessage(
   recipient: string,
   template: MessageTemplate,
   wrapTags: readonly string[][],
-): Promise<{ wrap: VerifiedEvent; id: string }> {
+): Promise<{ wrap: VerifiedEvent; id: string; buildCopy: () => Promise<VerifiedEvent> }> {
   const message = chatMessage(signer.pubkey, template);
-  const sealed = await nip44.encrypt(recipient, JSON.stringify(message));
-  const seal = await signer.signEvent(sealTemplate(sealed, template.created_at));
-  return { wrap: wrapSeal(seal, recipient, wrapTags), id: message.id };
+  const wrap = await sealAndWrap(signer, nip44, message, recipient, wrapTags);
+  return { wrap, id: message.id, buildCopy: () => sealAndWrap(signer, nip44, message, signer.pubkey, wrapTags) };
 }
 
-/** `wrapMessage` for a key held here, without awaiting a signer: what `fitsRelays` measures. */
+/** `wrapMessage`'s request wrap, for a key held here and without awaiting a signer: what `fitsRelays` measures. */
 export function wrapWithKey(
   secretKey: Uint8Array,
   recipient: string,

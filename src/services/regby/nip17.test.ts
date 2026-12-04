@@ -3,7 +3,7 @@ import { encrypt as nip44Encrypt, getConversationKey } from 'nostr-tools/nip44';
 import { createWrap, unwrapEvent } from 'nostr-tools/nip59';
 import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, type Event as NostrEvent } from 'nostr-tools/pure';
 
-import { localSigner } from '@/services/keys/signer';
+import { localSigner, type Signer } from '@/services/keys/signer';
 
 import { GIFT_WRAP_KIND, openWrap, wrapMessage } from './nip17';
 
@@ -12,8 +12,9 @@ const BROKER = getPublicKey(BROKER_SK);
 const NOW = 1_795_000_000;
 
 function client() {
-  const signer = localSigner(generateSecretKey());
-  return { signer, nip44: signer.nip44 };
+  const secretKey = generateSecretKey();
+  const signer = localSigner(secretKey);
+  return { secretKey, signer, nip44: signer.nip44 };
 }
 
 /** A message sealed by `sealKey` and wrapped for `recipient`, with none of `wrapMessage`'s checks. */
@@ -42,10 +43,11 @@ function reply(recipient: string, overrides: Record<string, unknown> = {}): Reco
 }
 
 describe('wrapMessage', () => {
+  const REQUEST = { created_at: NOW, tags: [['p', BROKER], ['i', 'request_regby_code']], content: 'hello' };
+
   it('seals with the signer, wraps with a one-time key, at the real time', async () => {
     const { signer, nip44 } = client();
-    const template = { created_at: NOW, tags: [['p', BROKER], ['i', 'request_regby_code']], content: 'hello' };
-    const { wrap, id } = await wrapMessage(signer, nip44, BROKER, template, [['client', 'regby-web']]);
+    const { wrap, id } = await wrapMessage(signer, nip44, BROKER, REQUEST, [['client', 'regby-web']]);
 
     expect(wrap.kind).toBe(GIFT_WRAP_KIND);
     expect(wrap.created_at).toBe(NOW);
@@ -55,9 +57,51 @@ describe('wrapMessage', () => {
     const message = unwrapEvent(wrap, BROKER_SK);
     expect(message.pubkey).toBe(signer.pubkey);
     expect(message.kind).toBe(14);
-    expect(message.tags).toEqual(template.tags);
+    expect(message.tags).toEqual(REQUEST.tags);
     expect(message.content).toBe('hello');
     expect(id).toBe(message.id);
+  });
+
+  it('wraps the same message for the sender too, under its own one-time key', async () => {
+    const { secretKey, signer, nip44 } = client();
+    const { wrap, id, buildCopy } = await wrapMessage(signer, nip44, BROKER, REQUEST, [['client', 'regby-web']]);
+    const copy = await buildCopy();
+
+    expect(copy.kind).toBe(GIFT_WRAP_KIND);
+    expect(copy.created_at).toBe(NOW);
+    expect(copy.pubkey).not.toBe(signer.pubkey);
+    expect(copy.pubkey).not.toBe(wrap.pubkey);
+    expect(copy.tags).toEqual([['p', signer.pubkey], ['client', 'regby-web']]);
+
+    // What any NIP-17 client of the sender reads: the request as sent, broker in `p`.
+    const message = unwrapEvent(copy, secretKey);
+    expect(message.pubkey).toBe(signer.pubkey);
+    expect(message.kind).toBe(14);
+    expect(message.tags).toEqual(REQUEST.tags);
+    expect(message.content).toBe('hello');
+    expect(message.id).toBe(id);
+  });
+
+  it('asks the signer for the copy only when it is built', async () => {
+    const { signer, nip44 } = client();
+    let signed = 0;
+    const counting: Signer = {
+      ...signer,
+      signEvent: (template) => {
+        signed += 1;
+        return signer.signEvent(template);
+      },
+    };
+    const { buildCopy } = await wrapMessage(counting, nip44, BROKER, REQUEST, []);
+    expect(signed).toBe(1);
+    await buildCopy();
+    expect(signed).toBe(2);
+  });
+
+  it('never takes its own copy for a broker reply', async () => {
+    const { signer, nip44 } = client();
+    const { buildCopy } = await wrapMessage(signer, nip44, BROKER, REQUEST, []);
+    expect(await openWrap(nip44, await buildCopy(), signer.pubkey, BROKER)).toBeNull();
   });
 });
 

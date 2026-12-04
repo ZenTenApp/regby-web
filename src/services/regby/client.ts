@@ -107,6 +107,12 @@ interface RequestDraft {
 /** A request ready to publish in one spec, and how its replies are found and read. */
 interface OutgoingRequest {
   event: VerifiedEvent;
+  /**
+   * Builds NIP-17's sender copy: the same message wrapped for this key, so
+   * the user's other clients show the request. Null for a kind 4, which its
+   * author can read as it is.
+   */
+  buildCopy: (() => Promise<VerifiedEvent>) | null;
   /** What replies name in `e`: the kind 4's id, or the NIP-17 message's. */
   id: string;
   /** Where the replies show on the relays. */
@@ -325,6 +331,15 @@ export class RegbyClient {
       close();
       throw new RegbyError('not-published');
     }
+    // Only for a request that went out, so no other client shows one that
+    // never did; and only once its reply settles (answered, refused or timed
+    // out), so an extension's prompts for the copy hold back neither the
+    // request nor its answer.
+    const { buildCopy } = request;
+    if (buildCopy !== null) {
+      const sendCopy = () => this.#publishCopy(relays, buildCopy);
+      void reply.then(sendCopy, sendCopy);
+    }
 
     return { reply, createdAt, close };
   }
@@ -344,6 +359,7 @@ export class RegbyClient {
     );
     return {
       event,
+      buildCopy: null,
       id: event.id,
       filter: { kinds: [REGBY_KIND], authors: [peer], '#p': [this.#signer.pubkey], '#e': [event.id] },
       // The relay filter is not a trust boundary: the pool verified the
@@ -360,11 +376,12 @@ export class RegbyClient {
   /** A NIP-17 request: the message sealed by the signer, wrapped by a one-time key. */
   async #wrapRequest(nip44: Cipher, draft: RequestDraft): Promise<OutgoingRequest> {
     const template = { created_at: draft.createdAt, tags: draft.tags, content: draft.plaintext };
-    const { wrap, id } = await signerStep(() =>
+    const { wrap, buildCopy, id } = await signerStep(() =>
       wrapMessage(this.#signer, nip44, REGBY_MIDDLEMAN_PUBKEY, template, draft.relayTags),
     );
     return {
       event: wrap,
+      buildCopy,
       id,
       // A wrap shows neither author nor `e`: read every wrap to this key from
       // around the request, and keep those the broker sealed.
@@ -388,15 +405,29 @@ export class RegbyClient {
     });
   }
 
+  /** Build and publish a sender copy. Only the user's other clients read it, so a refused prompt or relay costs the copy alone. */
+  async #publishCopy(relays: string[], buildCopy: () => Promise<VerifiedEvent>): Promise<void> {
+    const copy = await buildCopy().catch(() => null);
+    if (copy === null) return;
+    // It comes back on a reply filter. It is our own, never the broker's:
+    // marked opened, it costs no extension decrypt.
+    this.#rememberOpened(copy.id, Promise.resolve(null));
+    await Promise.allSettled(this.#pool.publish(relays, copy, { onauth: this.#onauth }));
+  }
+
   #openWrapOnce(nip44: Cipher, wrap: NostrEvent): Promise<ChatMessage | null> {
     const known = this.#openedWraps.get(wrap.id);
     if (known) return known;
     const opened = openWrap(nip44, wrap, this.#signer.pubkey, REGBY_MIDDLEMAN_PUBKEY);
-    this.#openedWraps.set(wrap.id, opened);
+    this.#rememberOpened(wrap.id, opened);
+    return opened;
+  }
+
+  #rememberOpened(id: string, opened: Promise<ChatMessage | null>): void {
+    this.#openedWraps.set(id, opened);
     // Oldest out first: a Map iterates in insertion order.
     const oldest = this.#openedWraps.size > OPENED_WRAPS_MAX ? this.#openedWraps.keys().next().value : undefined;
     if (oldest !== undefined) this.#openedWraps.delete(oldest);
-    return opened;
   }
 
   /**
