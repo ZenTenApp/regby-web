@@ -75,14 +75,18 @@ lftp -c "
 # loads. The entry path already carries the build's base, so it is fetched from
 # the site's origin. No `curl | grep -q` here: under pipefail, grep quitting
 # early fails curl on a broken pipe.
+#
+# --compressed asks as a browser does. nostr.box answers a folder URL without
+# Accept-Encoding with its own root page, not the folder's index.html, so a
+# bare request would fail a deploy every browser sees working.
 entry=$(grep -m1 -o 'src="[^"]*/assets/[^"]*\.js"' dist/index.html | cut -d'"' -f2) || {
   echo "::error::dist/index.html names no entry script"
   exit 1
 }
-page=$(curl -sSf --retry 3 --retry-delay 5 "$SITE_URL")
+page=$(curl -sSf --compressed --retry 3 --retry-delay 5 "$SITE_URL")
 if [[ $page != *"src=\"$entry\""* ]]; then
   echo "::error::$SITE_URL does not serve this build's index.html (expected $entry)"
   exit 1
 fi
 rest=${SITE_URL#*://}
-curl -sSf -o /dev/null "${SITE_URL%%://*}://${rest%%/*}$entry"
+curl -sSf --compressed -o /dev/null "${SITE_URL%%://*}://${rest%%/*}$entry"
