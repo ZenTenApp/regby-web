@@ -11,10 +11,9 @@ import type { KeyWorkerRequestMap } from '@/services/worker/protocol';
 import { localSigner, type Signer } from './signer';
 
 /**
- * The card label as it enters BIP39, as zentenpay's `normaliseCardLabel`:
- * only surrounding whitespace is dropped, so a phone keyboard's trailing
- * space cannot open a different, empty Card. Empty means no Card. Here, not
- * beside the derivation in `nip06`, so the main bundle skips the wordlist.
+ * The card label as it enters BIP39: trimmed, as zentenpay's
+ * `normaliseCardLabel`, so the same label opens the same Card there. Empty
+ * means no Card. Here, not in `nip06`, so the main bundle skips the wordlist.
  */
 export function normalizeCardLabel(raw: string): string {
   return raw.trim();
@@ -33,20 +32,23 @@ export function estimateSshLoginSeconds(rounds: number): Promise<number> {
   return keyWorker.request('estimate', { rounds }).then((result) => result.seconds);
 }
 
-/** Named rather than positional: the two labels are both plain strings, and
- *  swapping them would open a different identity without any error. */
-export type SshLogin = KeyWorkerRequestMap['ssh-login'];
+interface SshCredentials {
+  pem: string;
+  passphrase: string;
+}
 
-/** The Wallet Label (`subaccount`) goes as typed, since meltify hashes it byte
- *  for byte; the Card Label is normalised here, empty for no Card. */
-export async function loginWithSsh({ pem, passphrase, subaccount, cardLabel }: SshLogin): Promise<Signer> {
+/** One typed string opens everything: it decrypts the key, then names the
+ *  wallet (`meltify -s`, as typed, since meltify hashes it byte for byte) and
+ *  that wallet's Card (normalised). The worker keeps the two labels apart, so
+ *  the construction stays the one chat and zentenpay share. Every user's npub
+ *  rests on this mapping, so a test pins it. */
+export function sshLoginRequest({ pem, passphrase }: SshCredentials): KeyWorkerRequestMap['ssh-login'] {
+  return { pem, passphrase, subaccount: passphrase, cardLabel: normalizeCardLabel(passphrase) };
+}
+
+export async function loginWithSsh(credentials: SshCredentials): Promise<Signer> {
   try {
-    const { secretKey } = await keyWorker.request('ssh-login', {
-      pem,
-      passphrase,
-      subaccount,
-      cardLabel: normalizeCardLabel(cardLabel),
-    });
+    const { secretKey } = await keyWorker.request('ssh-login', sshLoginRequest(credentials));
     return localSigner(secretKey);
   } finally {
     keyWorker.terminate();

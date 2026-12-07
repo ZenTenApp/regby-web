@@ -3,29 +3,13 @@
  * passphrase are immutable strings cloned into this heap, which no `fill(0)`
  * reaches, so the client terminates the worker after every login.
  */
-import { wipe } from '@/lib/bytes';
 import { errorMessage, keyErrorCode } from '@/lib/errors';
-import { nostrKeyFromSshSeed } from '@/services/keys/nip06';
-import { deriveSubaccountSeed } from '@/services/keys/subaccount';
-import { convertOpenSSHEd25519, estimateDecryptSeconds } from '@/services/ssh';
+import { sshSecretKey } from '@/services/keys/ssh-identity';
+import { estimateDecryptSeconds } from '@/services/ssh';
 
-import type { KeyWorkerRequest, KeyWorkerRequestMap, KeyWorkerResponse } from './protocol';
+import type { KeyWorkerRequest, KeyWorkerResponse } from './protocol';
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
-
-/** Empty `subaccount` means the key itself, as in chat; empty `cardLabel`
- *  means the wallet itself, no Card. Takes the request whole: the two labels
- *  are both strings, and swapped they open another identity without error. */
-function sshSecretKey({ pem, passphrase, subaccount, cardLabel }: KeyWorkerRequestMap['ssh-login']): Uint8Array {
-  const seed = convertOpenSSHEd25519(pem, passphrase);
-  let root = seed;
-  try {
-    if (subaccount !== '') root = deriveSubaccountSeed(seed, subaccount);
-    return nostrKeyFromSshSeed(root, cardLabel);
-  } finally {
-    wipe(seed, root);
-  }
-}
 
 function handle(request: KeyWorkerRequest): KeyWorkerResponse {
   switch (request.kind) {

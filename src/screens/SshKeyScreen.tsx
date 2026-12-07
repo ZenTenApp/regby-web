@@ -1,28 +1,17 @@
 /**
- * Log in with an encrypted OpenSSH Ed25519 key, in four steps: the key, its
- * passphrase, the subaccount shown as the Wallet Label, then the optional
- * Card Label. Same derivation as chat and usdt-pay, so the same key is the
- * same npub everywhere. The subaccount is required and opens the identity
- * `meltify -s <name>` derives from the key, as in chat. A card label opens
- * that wallet's Card (its BIP39 passphrase, as in zentenpay); Skip leaves it
- * empty and logs in as the wallet itself.
+ * Log in with an encrypted OpenSSH Ed25519 key, in two steps: the key, then
+ * its passphrase. The passphrase is the only string asked for: it decrypts
+ * the key and also names the wallet and its Card (see `loginWithSsh`), so one
+ * key and passphrase is always the same npub.
  *
  * The key is never shown: Paste reads it from the clipboard (then clears the
- * clipboard) and Upload from a file, into a ref. The passphrase and both
- * labels live only in their DOM nodes. All are read at submit time; React
- * state holds just whether each field is filled. Every step stays mounted
- * (the inactive ones `hidden`) so the typed values survive moving between steps.
+ * clipboard) and Upload from a file, into a ref. The passphrase lives only in
+ * its DOM node, read at submit time; React state holds just whether it is
+ * filled. Both steps stay mounted (the inactive one `hidden`) so the typed
+ * passphrase survives going back to the key step.
  */
-import { Info, Paperclip } from 'lucide-react';
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-  type ReactNode,
-  type RefObject,
-} from 'react';
+import { Paperclip } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react';
 
 import { Page, ScreenHeader, ScreenTitle } from '@/components/Layout';
 import { MaskedInput } from '@/components/MaskedInput';
@@ -37,7 +26,6 @@ import {
   estimateSshLoginSeconds,
   inspectSshKey,
   loginWithSsh,
-  normalizeCardLabel,
   prepareSshLogin,
 } from '@/services/keys/ssh-login';
 
@@ -57,9 +45,7 @@ function formatEstimate(seconds: number): string {
   return seconds >= 60 ? `~${Math.ceil(seconds / 60)} min` : `~${Math.round(seconds)}s`;
 }
 
-/** In order: Back walks this list backwards. */
-const STEPS = ['key', 'passphrase', 'subaccount', 'card'] as const;
-type Step = (typeof STEPS)[number];
+type Step = 'key' | 'passphrase';
 
 interface SshKeyScreenProps {
   role: Role;
@@ -67,113 +53,43 @@ interface SshKeyScreenProps {
   onSigner: (signer: Signer) => void;
 }
 
-/** Forgets the key and empties the secret fields, on success and on the way
- *  out; the strings themselves cannot be wiped. */
-function dropSecrets(pem: RefObject<string>, ...fields: (HTMLInputElement | null)[]): void {
+/** Forgets the key and empties the passphrase field, on success and on the
+ *  way out; the strings themselves cannot be wiped. */
+function dropSecrets(pem: RefObject<string>, field: HTMLInputElement | null): void {
   pem.current = '';
-  for (const field of fields) if (field) field.value = '';
-}
-
-interface FieldStepProps {
-  id: string;
-  shown: boolean;
-  title: string;
-  subtitle: string;
-  /** Screen-reader name of the field; the title says it visually. */
-  label: string;
-  placeholder: string;
-  inputRef: RefObject<HTMLInputElement | null>;
-  disabled?: boolean;
-  /** Red warning under the field, as the Figma's label steps carry. */
-  hint?: string;
-  /** The typed value, for the caller to keep only whether it is filled. */
-  onValue: (value: string) => void;
-  /** The step's submit button, at the card's foot. */
-  children: ReactNode;
-}
-
-/** One masked field per step (passphrase, Wallet Label, Card Label), titled,
- *  with its action pinned to the card's foot. */
-function FieldStep({
-  id,
-  shown,
-  title,
-  subtitle,
-  label,
-  placeholder,
-  inputRef,
-  disabled = false,
-  hint,
-  onValue,
-  children,
-}: FieldStepProps) {
-  return (
-    <div className="card-fill" hidden={!shown}>
-      <ScreenTitle title={title} subtitle={subtitle} centered />
-      <label htmlFor={id} className="visually-hidden">
-        {label}
-      </label>
-      <MaskedInput
-        id={id}
-        ref={inputRef}
-        placeholder={placeholder}
-        autoComplete="off"
-        disabled={disabled}
-        onChange={(event) => onValue(event.target.value)}
-      />
-      {hint && (
-        <p className="field-hint" data-tone="danger">
-          <Info size={ICON_SIZE} />
-          {hint}
-        </p>
-      )}
-      <div className="spacer" />
-      <div className="stack">{children}</div>
-    </div>
-  );
+  if (field) field.value = '';
 }
 
 export function SshKeyScreen({ role, onBack, onSigner }: SshKeyScreenProps) {
   const pemRef = useRef('');
+  // Read off the key when it loads, for the unlock's time estimate.
+  const roundsRef = useRef(0);
   const passRef = useRef<HTMLInputElement>(null);
-  const subaccountRef = useRef<HTMLInputElement>(null);
-  const cardRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState<Step>('key');
   const [hasPass, setHasPass] = useState(false);
-  const [hasSubaccount, setHasSubaccount] = useState(false);
-  const [hasCard, setHasCard] = useState(false);
   const [busy, setBusy] = useState(false);
   const [estimate, setEstimate] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     prepareSshLogin();
-    // Captured now: the refs are detached by the time the cleanup runs.
-    const fields = [passRef.current, subaccountRef.current, cardRef.current];
+    // Captured now: the ref is detached by the time the cleanup runs.
+    const field = passRef.current;
     return () => {
       cancelSshLogin();
-      dropSecrets(pemRef, ...fields);
+      dropSecrets(pemRef, field);
     };
   }, []);
 
-  // Focus follows a step change once the new step is shown; a `hidden` field
-  // cannot take focus inside the handler that switches.
-  const focusStep = useRef(false);
+  // A `hidden` or `disabled` field cannot take focus, so focus follows the
+  // render that shows the passphrase step or re-enables it after a failed
+  // unlock. The key step has no field.
   useEffect(() => {
-    if (!focusStep.current) return;
-    focusStep.current = false;
-    // The key step has no field; its Paste button is the first thing to reach.
-    const stepField: Partial<Record<Step, RefObject<HTMLElement | null>>> = {
-      passphrase: passRef,
-      subaccount: subaccountRef,
-      card: cardRef,
-    };
-    stepField[step]?.current?.focus();
-  }, [step]);
+    if (step === 'passphrase' && !busy) passRef.current?.focus();
+  }, [step, busy]);
 
   const goTo = (next: Step) => {
-    focusStep.current = true;
     setError(null);
     setStep(next);
   };
@@ -182,7 +98,7 @@ export function SshKeyScreen({ role, onBack, onSigner }: SshKeyScreenProps) {
    *  paste or file fails on the step that can fix it. Returns whether it moved on. */
   const loadPem = (pem: string): boolean => {
     try {
-      inspectSshKey(pem);
+      roundsRef.current = inspectSshKey(pem);
     } catch (err) {
       setError(KEY_ERROR_TEXT[keyErrorCode(err)]);
       return false;
@@ -218,57 +134,28 @@ export function SshKeyScreen({ role, onBack, onSigner }: SshKeyScreenProps) {
   };
 
   const back = () => {
-    const previous = STEPS[STEPS.indexOf(step) - 1];
-    if (previous) goTo(previous);
+    if (step === 'passphrase') goTo('key');
     else onBack();
   };
 
-  /** Whether a step may move on. The key step moves on by Paste or Upload,
-   *  never by submit; the Card Label is optional. */
-  const ready: Record<Step, boolean> = { key: false, passphrase: hasPass, subaccount: hasSubaccount, card: true };
-
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    // Checked here, not only via `disabled`: Enter submits through the form's first
-    // submit button, a hidden step's, so the button state is bypassed.
-    if (!ready[step] || busy) return;
-    // Every step but the last only moves on; the key is unlocked on the last.
-    const next = STEPS[STEPS.indexOf(step) + 1];
-    if (next) {
-      goTo(next);
-      return;
-    }
+    if (!hasPass || busy) return;
     const pem = pemRef.current;
+    // Not trimmed: it must decrypt the key as typed.
     const passphrase = passRef.current?.value ?? '';
-    // Not trimmed: meltify hashes the name byte for byte, and a trimmed one
-    // would quietly open a different identity than `meltify -s` prints.
-    const subaccount = subaccountRef.current?.value ?? '';
-    // `loginWithSsh` trims it; empty there is Skip, the wallet itself.
-    const cardLabel = cardRef.current?.value ?? '';
     setError(null);
-
-    let rounds: number;
-    try {
-      rounds = inspectSshKey(pem);
-    } catch (err) {
-      setError(KEY_ERROR_TEXT[keyErrorCode(err)]);
-      return;
-    }
-
     setBusy(true);
-    estimateSshLoginSeconds(rounds).then(
+    estimateSshLoginSeconds(roundsRef.current).then(
       (seconds) => setEstimate(seconds >= ESTIMATE_FLOOR_SECONDS ? formatEstimate(seconds) : null),
       () => undefined,
     );
     try {
-      const signer = await loginWithSsh({ pem, passphrase, subaccount, cardLabel });
-      dropSecrets(pemRef, passRef.current, subaccountRef.current, cardRef.current);
+      const signer = await loginWithSsh({ pem, passphrase });
+      dropSecrets(pemRef, passRef.current);
       onSigner(signer);
     } catch (err) {
-      const code = keyErrorCode(err);
-      // The passphrase is only tried here, so send the user back to the step that fixes it.
-      if (code === 'wrong-passphrase') goTo('passphrase');
-      setError(KEY_ERROR_TEXT[code]);
+      setError(KEY_ERROR_TEXT[keyErrorCode(err)]);
       setBusy(false);
       setEstimate(null);
     }
@@ -297,54 +184,28 @@ export function SshKeyScreen({ role, onBack, onSigner }: SshKeyScreenProps) {
           </div>
         </div>
 
-        <FieldStep
-          id="passphrase"
-          shown={step === 'passphrase'}
-          title="Enter Passphrase"
-          subtitle="Enter your SSH Key Passphrase"
-          label="Passphrase"
-          placeholder="Enter Passphrase..."
-          inputRef={passRef}
-          onValue={(value) => setHasPass(value !== '')}
-        >
-          <button type="submit" className="btn" disabled={!hasPass}>
-            Continue to Cards
-          </button>
-        </FieldStep>
-
-        <FieldStep
-          id="subaccount"
-          shown={step === 'subaccount'}
-          title="Enter Wallet Label"
-          subtitle="Wallet Labels are Case Sensitive"
-          label="Wallet Label"
-          placeholder="Wallet Label..."
-          inputRef={subaccountRef}
-          hint="Wallet Label is Case Sensitive. A new input will create a new Card."
-          onValue={(value) => setHasSubaccount(value !== '')}
-        >
-          <button type="submit" className="btn" disabled={!hasSubaccount}>
-            Continue
-          </button>
-        </FieldStep>
-
-        <FieldStep
-          id="card"
-          shown={step === 'card'}
-          title="Enter Card Label"
-          subtitle="Card Labels are Case Sensitive"
-          label="Card Label"
-          placeholder="Card Label..."
-          inputRef={cardRef}
-          disabled={busy}
-          hint="Card Label is Case Sensitive. A new input will create a new Card."
-          onValue={(value) => setHasCard(normalizeCardLabel(value) !== '')}
-        >
-          <button type="submit" className="btn" disabled={busy}>
-            {busy && <Spinner />}
-            {busy ? 'Unlocking…' : hasCard ? 'Continue' : 'Skip'}
-          </button>
-        </FieldStep>
+        <div className="card-fill" hidden={step !== 'passphrase'}>
+          <ScreenTitle title="Enter Passphrase" subtitle="Enter your SSH Key Passphrase" centered />
+          {/* Screen-reader name of the field; the title says it visually. */}
+          <label htmlFor="passphrase" className="visually-hidden">
+            Passphrase
+          </label>
+          <MaskedInput
+            id="passphrase"
+            ref={passRef}
+            placeholder="Enter Passphrase..."
+            autoComplete="off"
+            disabled={busy}
+            onChange={(event) => setHasPass(event.target.value !== '')}
+          />
+          <div className="spacer" />
+          <div className="stack">
+            <button type="submit" className="btn" disabled={!hasPass || busy}>
+              {busy && <Spinner />}
+              {busy ? 'Unlocking…' : 'Login'}
+            </button>
+          </div>
+        </div>
 
         {busy && <p className="note">Decrypting your key{estimate ? `, ${estimate}` : ''}. Keep this tab open.</p>}
         {error && <p className="error">{error}</p>}
