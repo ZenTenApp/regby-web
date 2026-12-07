@@ -78,8 +78,15 @@ function isSigned(value: unknown): value is NostrEvent {
   return typeof v.id === 'string' && typeof v.sig === 'string';
 }
 
-function chatMessage(sender: string, template: MessageTemplate): ChatMessage {
-  const unsigned: Unsigned = { ...template, kind: CHAT_KIND, pubkey: sender };
+/**
+ * The kind 14 for `template`, with its wraps' NIP-40 expiration on it too.
+ * Relays read it on the wrap; a client that keeps opened messages, the sender
+ * copy included, sees only the message. The seal stays bare: NIP-59 wants its
+ * tags empty, which outweighs NIP-17's suggestion to repeat it there.
+ */
+function chatMessage(sender: string, template: MessageTemplate, wrapTags: readonly string[][]): ChatMessage {
+  const expiration = wrapTags.filter((tag) => tag[0] === 'expiration');
+  const unsigned: Unsigned = { ...template, tags: [...template.tags, ...expiration], kind: CHAT_KIND, pubkey: sender };
   return { ...unsigned, id: getEventHash(unsigned) };
 }
 
@@ -133,7 +140,7 @@ export async function wrapMessage(
   template: MessageTemplate,
   wrapTags: readonly string[][],
 ): Promise<{ wrap: VerifiedEvent; id: string; buildCopy: () => Promise<VerifiedEvent> }> {
-  const message = chatMessage(signer.pubkey, template);
+  const message = chatMessage(signer.pubkey, template, wrapTags);
   const wrap = await sealAndWrap(signer, nip44, message, recipient, wrapTags);
   return { wrap, id: message.id, buildCopy: () => sealAndWrap(signer, nip44, message, signer.pubkey, wrapTags) };
 }
@@ -145,7 +152,7 @@ export function wrapWithKey(
   template: MessageTemplate,
   wrapTags: readonly string[][],
 ): VerifiedEvent {
-  const message = chatMessage(getPublicKey(secretKey), template);
+  const message = chatMessage(getPublicKey(secretKey), template, wrapTags);
   const sealed = nip44Encrypt(JSON.stringify(message), getConversationKey(secretKey, recipient));
   return wrapSeal(finalizeEvent(sealTemplate(sealed, template.created_at), secretKey), recipient, wrapTags);
 }

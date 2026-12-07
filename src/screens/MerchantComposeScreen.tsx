@@ -10,7 +10,7 @@ import { CLIPBOARD_BLOCKED_TEXT, readClipboard } from '@/lib/clipboard';
 import { useAction } from '@/lib/use-action';
 import { fitsRelays, regbyErrorText } from '@/services/regby/protocol';
 
-/** A round cap under the relays' limit for plain letters (1053). Line breaks,
+/** A round cap under the relays' limit for plain letters (1025). Line breaks,
  *  quotes and other scripts take more room, so the fit is also checked live. */
 const MAX_CHARS = 1000;
 

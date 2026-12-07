@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encrypt as nip44Encrypt, getConversationKey } from 'nostr-tools/nip44';
+import { decrypt as nip44Decrypt, encrypt as nip44Encrypt, getConversationKey } from 'nostr-tools/nip44';
 import { createWrap, unwrapEvent } from 'nostr-tools/nip59';
 import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, type Event as NostrEvent } from 'nostr-tools/pure';
 
@@ -80,6 +80,22 @@ describe('wrapMessage', () => {
     expect(message.tags).toEqual(REQUEST.tags);
     expect(message.content).toBe('hello');
     expect(message.id).toBe(id);
+  });
+
+  it("repeats the wrap's expiration on the message, for broker and copy alike; the seal stays bare", async () => {
+    const { secretKey, signer, nip44 } = client();
+    const expiration = ['expiration', String(NOW + 60)];
+    const wrapTags = [expiration, ['client', 'regby-web']];
+    const { wrap, id, buildCopy } = await wrapMessage(signer, nip44, BROKER, REQUEST, wrapTags);
+
+    const message = unwrapEvent(wrap, BROKER_SK);
+    expect(message.tags).toEqual([...REQUEST.tags, expiration]);
+    expect(message.id).toBe(id);
+    expect(unwrapEvent(await buildCopy(), secretKey).tags).toEqual([...REQUEST.tags, expiration]);
+
+    // NIP-59: a seal carries no tags.
+    const seal: unknown = JSON.parse(nip44Decrypt(wrap.content, getConversationKey(BROKER_SK, wrap.pubkey)));
+    expect(seal).toMatchObject({ kind: 13, tags: [] });
   });
 
   it('asks the signer for the copy only when it is built', async () => {
