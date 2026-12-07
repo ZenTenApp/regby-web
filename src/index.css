@@ -698,20 +698,6 @@ textarea {
   font-size: var(--text-xs);
 }
 
-/* A warning under a field (the Wallet and Card Labels'), inset to the field's text. */
-.field-hint[data-tone='danger'] {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 var(--field-inset);
-  color: var(--danger);
-  font-size: var(--text-2xs);
-}
-
-.field-hint[data-tone='danger'] svg {
-  flex-shrink: 0;
-}
-
 /* A wrapper (such as a form) that passes the card's column layout through,
    so a `.spacer` inside it still takes the spare height. */
 .card-fill {
