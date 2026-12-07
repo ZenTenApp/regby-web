@@ -2,7 +2,7 @@ name: Deploy ReGBY Web staging
 
 # Every push to a staging branch builds against that branch's broker
 # (.env.<branch>) and uploads to its own folder: `staging` to
-# https://nostr.box/regby-demo-14/, `staging-2` to https://nostr.box/regby-demo-17/.
+# https://nostr.box/regby14/, `staging-2` to https://nostr.box/regby17/.
 # No release, tag or changelog: those belong to main (deploy.yml). Same host
 # and secrets as production except the path: DEPLOY_PATH_STAGING and
 # DEPLOY_PATH_STAGING_2.
@@ -32,7 +32,7 @@ jobs:
     # DEPLOY_PATH against), and the secret holding that folder's path on the
     # host.
     env:
-      SITE_DIR: ${{ fromJSON('{"staging":"regby-demo-14","staging-2":"regby-demo-17"}')[github.ref_name] }}
+      SITE_DIR: ${{ fromJSON('{"staging":"regby14","staging-2":"regby17"}')[github.ref_name] }}
       PATH_SECRET: ${{ fromJSON('{"staging":"DEPLOY_PATH_STAGING","staging-2":"DEPLOY_PATH_STAGING_2"}')[github.ref_name] }}
     steps:
       - name: Checkout repository
