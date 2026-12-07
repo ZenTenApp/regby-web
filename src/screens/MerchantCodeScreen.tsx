@@ -6,9 +6,11 @@
  * code is void and, as after expiry, Generate is the only way on. A broker
  * that delivered other text is flagged.
  */
-import { CircleCheck, Clock, RotateCcw, RotateCw, TriangleAlert } from 'lucide-react';
+import { CircleCheck, Clock, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
+// Figma's own refresh glyph rather than lucide's, to match the design.
+import RefreshIcon from '@/assets/icons/refresh.svg?react';
 import { Alert } from '@/components/Alert';
 import { CodeDisplay } from '@/components/Code';
 import { CopyButton } from '@/components/CopyButton';
@@ -58,6 +60,8 @@ export function MerchantCodeScreen({ minted, content, showQr, onRegenerate, onBa
   const remaining = minted.expiresAt - now;
   const phase = codePhase(notices, remaining);
   const codeVoid = phase === 'expired' || phase === 'conflict';
+  // width/height rather than lucide's `size`, which the SVGR glyph lacks.
+  const regenerateIcon = busy ? <Spinner /> : <RefreshIcon width={ICON_SIZE} height={ICON_SIZE} />;
 
   return (
     <Page role="merchant">
@@ -78,7 +82,7 @@ export function MerchantCodeScreen({ minted, content, showQr, onRegenerate, onBa
             aria-label="Generate a new code"
             onClick={() => void run()}
           >
-            {busy ? <Spinner /> : <RotateCcw size={ICON_SIZE} />}
+            {regenerateIcon}
           </button>
           <p className="status">
             <Clock size={ICON_SIZE} />
@@ -111,7 +115,7 @@ export function MerchantCodeScreen({ minted, content, showQr, onRegenerate, onBa
       <CodeDisplay code={codeVoid ? '' : minted.code} />
       {codeVoid && (
         <button type="button" className="btn code-action" disabled={busy} onClick={() => void run()}>
-          {busy ? <Spinner /> : <RotateCw size={ICON_SIZE} />}
+          {regenerateIcon}
           Generate
         </button>
       )}
