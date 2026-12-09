@@ -1,28 +1,34 @@
 /**
- * The ReGBY round-trip over the dedicated DM relays: encrypt to the broker,
- * publish a kind 4, and wait for the broker's reply linked back by `#e`.
+ * The ReGBY round-trip over the dedicated DM relays: send a request to the
+ * broker and wait for the reply that names it in `e`.
+ *
+ * Requests go out as NIP-17 gift wraps whenever the signer can seal (NIP-44),
+ * and as NIP-04 kind 4s otherwise. The broker answers in the spec it was
+ * asked in, so each request listens for its reply in its own spec.
  *
  * One client per signed-in session; it owns the relay sockets and closes
  * them on sign-out.
  */
 import type { Event as NostrEvent, EventTemplate, VerifiedEvent } from 'nostr-tools/pure';
+import type { SubCloser } from 'nostr-tools/abstract-pool';
+import type { Filter } from 'nostr-tools/filter';
 import { SimplePool } from 'nostr-tools/pool';
 
 import {
   CLIENT_NAME,
   REGBY_EVENT_EXPIRY_SECONDS,
   REGBY_KIND,
-  REGBY_MAX_WIRE_BYTES,
+  REGBY_MAX_EVENT_BYTES,
   REGBY_MIDDLEMAN_PUBKEY,
   REGBY_NOTICE_GRACE_MS,
   REGBY_RELAYS,
   REGBY_REQUEST_TIMEOUT_MS,
   RELAY_CONNECT_TIMEOUT_MS,
 } from '@/config/regby';
-import { utf8 } from '@/lib/bytes';
 import { errorMessage } from '@/lib/errors';
-import type { Signer } from '@/services/keys/signer';
+import type { Cipher, Signer } from '@/services/keys/signer';
 
+import { GIFT_WRAP_KIND, openWrap, wrapMessage, type ChatMessage } from './nip17';
 import {
   CODE_TAG,
   CONFLICT_INTENT,
@@ -79,6 +85,54 @@ interface SentRequest {
   close: () => void;
 }
 
+/** A broker message, whichever spec carried it. */
+interface BrokerMessage {
+  tags: string[][];
+  /** The broker clock, in seconds. */
+  createdAt: number;
+  /** The content as plain text: a kind 4's decrypted on demand, a NIP-17 message's as it came. */
+  text: () => Promise<string>;
+}
+
+/** A request before either spec wraps it. */
+interface RequestDraft {
+  createdAt: number;
+  /** `p` (the broker), `i` (the intent), then e.g. the redeem's code tag. */
+  tags: string[][];
+  plaintext: string;
+  /** The tags relays read: on the kind 4 itself, or on the wrap. */
+  relayTags: string[][];
+}
+
+/** A request ready to publish in one spec, and how its replies are found and read. */
+interface OutgoingRequest {
+  event: VerifiedEvent;
+  /**
+   * Builds NIP-17's sender copy: the same message wrapped for this key, so
+   * the user's other clients show the request. Null for a kind 4, which its
+   * author can read as it is.
+   */
+  buildCopy: (() => Promise<VerifiedEvent>) | null;
+  /** What replies name in `e`: the kind 4's id, or the NIP-17 message's. */
+  id: string;
+  /** Where the replies show on the relays. */
+  filter: Filter;
+  /** A relay event as a broker message, or null when it is not one. */
+  read: (event: NostrEvent) => Promise<BrokerMessage | null>;
+}
+
+/**
+ * How far before a NIP-17 request's stamp to read wraps from. A wrap shows no
+ * `e`, so replies are found by recipient and time. The broker stamps them by
+ * its own clock, and this one can be at most about a minute ahead of the
+ * relays': a request whose expiry lands past their 72 h cap is refused (see
+ * `REGBY_EVENT_EXPIRY_SECONDS`). Two minutes covers that.
+ */
+const WRAP_LOOKBACK_SECONDS = 120;
+
+/** Opened wraps kept per client; only the last few minutes' are read again. */
+const OPENED_WRAPS_MAX = 256;
+
 const AUTH_CHALLENGE_ATTEMPTS = 10;
 const AUTH_CHALLENGE_POLL_MS = 100;
 /** An extension signer can sit on an AUTH prompt forever; past this the relay
@@ -101,6 +155,14 @@ function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
+}
+
+/** Plaintext of a NIP-04 broker reply; `""` travels unencrypted. */
+function openKind4(nip04: Cipher, content: string): Promise<string> {
+  if (content === '') return Promise.resolve('');
+  // The relays' event cap is their promise, not the event's: bound before decrypting.
+  if (content.length > REGBY_MAX_EVENT_BYTES) return Promise.reject(new Error('oversized'));
+  return nip04.decrypt(REGBY_MIDDLEMAN_PUBKEY, content);
 }
 
 /** A signer step (encrypt or sign) as a typed failure: an extension refusal
@@ -126,6 +188,12 @@ export class RegbyClient {
   readonly #signer: Signer;
   readonly #pool = new SimplePool();
   readonly #onauth: (template: EventTemplate) => Promise<VerifiedEvent>;
+  /**
+   * Wraps opened so far, by id. Every pending NIP-17 request reads all wraps
+   * to this key, so without this each would be decrypted once per request,
+   * each decrypt a call into an extension signer.
+   */
+  readonly #openedWraps = new Map<string, Promise<ChatMessage | null>>();
 
   constructor(signer: Signer) {
     this.#signer = signer;
@@ -138,8 +206,8 @@ export class RegbyClient {
     let notices: readonly CodeNotice[] = [];
     const listeners = new Set<CodeNoticeListener>();
     const request = await this.#send('request_regby_code', content, {
-      onNotice: (event) => {
-        void this.#readNotice(event, content).then((notice) => {
+      onNotice: (message) => {
+        void this.#readNotice(message, content).then((notice) => {
           if (notice === null) return;
           // No dedupe: the pool already drops an event id it has seen from any relay.
           notices = [...notices, notice];
@@ -198,47 +266,42 @@ export class RegbyClient {
 
   /**
    * Publish one request and hand back its reply. The subscription opens
-   * before the publish, filtered on the request id, so a fast reply cannot be
-   * missed; a stored one is served on REQ anyway. `onNotice` sees every other
-   * event the broker sends about this request.
+   * before the publish so a fast reply cannot be missed; a stored one is
+   * served on REQ anyway. `onNotice` sees every other message the broker
+   * sends about this request.
    */
   async #send(
     intent: RequestIntent,
     plaintext: string,
-    { tags = [], onNotice }: { tags?: string[][]; onNotice?: (event: NostrEvent) => void } = {},
+    { tags = [], onNotice }: { tags?: string[][]; onNotice?: (message: BrokerMessage) => void } = {},
   ): Promise<SentRequest> {
-    const relays = await this.#readyRelays();
+    const { nip04, nip44 } = this.#signer;
+    const relays = await this.#readyRelays(nip44 !== null);
     const createdAt = nowSeconds();
-    const peer = REGBY_MIDDLEMAN_PUBKEY;
-
-    // Empty content is never encrypted, in either direction.
-    const content = plaintext === '' ? '' : await signerStep(() => this.#signer.encrypt(peer, plaintext));
-    if (utf8(content).length > REGBY_MAX_WIRE_BYTES) throw new RegbyError('too-long');
-
-    const event = await signerStep(() =>
-      this.#signer.signEvent({
-        kind: REGBY_KIND,
-        created_at: createdAt,
-        content,
-        tags: [
-          ['p', peer],
-          ['i', intent],
-          ['expiration', String(createdAt + REGBY_EVENT_EXPIRY_SECONDS)],
-          ['client', CLIENT_NAME],
-          ...tags,
-        ],
-      }),
-    );
+    const draft: RequestDraft = {
+      createdAt,
+      tags: [['p', REGBY_MIDDLEMAN_PUBKEY], ['i', intent], ...tags],
+      plaintext,
+      relayTags: [
+        ['expiration', String(createdAt + REGBY_EVENT_EXPIRY_SECONDS)],
+        ['client', CLIENT_NAME],
+      ],
+    };
+    // NIP-17 whenever the signer can seal; an extension signer has one or the other.
+    let request: OutgoingRequest;
+    if (nip44) request = await this.#wrapRequest(nip44, draft);
+    else if (nip04) request = await this.#kind4Request(nip04, draft);
+    else throw new RegbyError('signer');
 
     const replied = deferred<Reply>();
     let answered = false;
 
-    const onReply = (incoming: NostrEvent) => {
-      const replyIntent = readTag(incoming.tags, 'i');
+    const onReply = (message: BrokerMessage) => {
+      const replyIntent = readTag(message.tags, 'i');
       if (replyIntent === undefined) return;
       const failed = isFailureFor(intent, replyIntent);
       if (replyIntent !== REPLY_INTENT[intent] && !failed) {
-        onNotice?.(incoming);
+        onNotice?.(message);
         return;
       }
       if (answered) return;
@@ -248,27 +311,13 @@ export class RegbyClient {
         replied.reject(new RegbyError(replyIntent));
         return;
       }
-      this.#open(incoming.content).then(
-        (text) =>
-          replied.resolve({ content: text, tags: incoming.tags, createdAt: incoming.created_at, receivedAt }),
+      message.text().then(
+        (text) => replied.resolve({ content: text, tags: message.tags, createdAt: message.createdAt, receivedAt }),
         () => replied.reject(new RegbyError('malformed')),
       );
     };
 
-    const sub = this.#pool.subscribeMany(
-      relays,
-      { kinds: [REGBY_KIND], authors: [peer], '#p': [this.#signer.pubkey], '#e': [event.id] },
-      {
-        onauth: this.#onauth,
-        onevent: (incoming) => {
-          // The relay filter is not a trust boundary: the pool verified the
-          // signature, so pin the author and the correlation here.
-          if (incoming.pubkey !== peer) return;
-          if (!incoming.tags.some((tag) => tag[0] === 'e' && tag[1] === event.id)) return;
-          onReply(incoming);
-        },
-      },
-    );
+    const sub = this.#subscribeReplies(relays, request, onReply);
     const close = () => sub.close();
     // The broker can answer before the publish below settles, so the reply
     // must already be observed, or an early refusal is an unhandled rejection.
@@ -276,14 +325,109 @@ export class RegbyClient {
     reply.catch(() => undefined);
 
     const published = await Promise.allSettled(
-      this.#pool.publish(relays, event, { onauth: this.#onauth }),
+      this.#pool.publish(relays, request.event, { onauth: this.#onauth }),
     );
     if (!published.some((result) => result.status === 'fulfilled')) {
       close();
       throw new RegbyError('not-published');
     }
+    // Only for a request that went out, so no other client shows one that
+    // never did; and only once its reply settles (answered, refused or timed
+    // out), so an extension's prompts for the copy hold back neither the
+    // request nor its answer.
+    const { buildCopy } = request;
+    if (buildCopy !== null) {
+      const sendCopy = () => this.#publishCopy(relays, buildCopy);
+      void reply.then(sendCopy, sendCopy);
+    }
 
     return { reply, createdAt, close };
+  }
+
+  /** A NIP-04 kind 4 request: for a signer without NIP-44. Empty content is never encrypted. */
+  async #kind4Request(nip04: Cipher, draft: RequestDraft): Promise<OutgoingRequest> {
+    const peer = REGBY_MIDDLEMAN_PUBKEY;
+    const { plaintext } = draft;
+    const content = plaintext === '' ? '' : await signerStep(() => nip04.encrypt(peer, plaintext));
+    const event = await signerStep(() =>
+      this.#signer.signEvent({
+        kind: REGBY_KIND,
+        created_at: draft.createdAt,
+        content,
+        tags: [...draft.tags, ...draft.relayTags],
+      }),
+    );
+    return {
+      event,
+      buildCopy: null,
+      id: event.id,
+      filter: { kinds: [REGBY_KIND], authors: [peer], '#p': [this.#signer.pubkey], '#e': [event.id] },
+      // The relay filter is not a trust boundary: the pool verified the
+      // signature, so pin the author here (and the correlation, by the caller).
+      read: (incoming) =>
+        Promise.resolve(
+          incoming.pubkey === peer
+            ? { tags: incoming.tags, createdAt: incoming.created_at, text: () => openKind4(nip04, incoming.content) }
+            : null,
+        ),
+    };
+  }
+
+  /** A NIP-17 request: the message sealed by the signer, wrapped by a one-time key. */
+  async #wrapRequest(nip44: Cipher, draft: RequestDraft): Promise<OutgoingRequest> {
+    const template = { created_at: draft.createdAt, tags: draft.tags, content: draft.plaintext };
+    const { wrap, buildCopy, id } = await signerStep(() =>
+      wrapMessage(this.#signer, nip44, REGBY_MIDDLEMAN_PUBKEY, template, draft.relayTags),
+    );
+    return {
+      event: wrap,
+      buildCopy,
+      id,
+      // A wrap shows neither author nor `e`: read every wrap to this key from
+      // around the request, and keep those the broker sealed.
+      filter: { kinds: [GIFT_WRAP_KIND], '#p': [this.#signer.pubkey], since: draft.createdAt - WRAP_LOOKBACK_SECONDS },
+      read: async (incoming) => {
+        const message = await this.#openWrapOnce(nip44, incoming);
+        return message && { tags: message.tags, createdAt: message.created_at, text: () => Promise.resolve(message.content) };
+      },
+    };
+  }
+
+  /** Every broker message that names `request` in `e`, read in its spec. */
+  #subscribeReplies(relays: string[], request: OutgoingRequest, onMessage: (message: BrokerMessage) => void): SubCloser {
+    return this.#pool.subscribeMany(relays, request.filter, {
+      onauth: this.#onauth,
+      onevent: (incoming) => {
+        void request.read(incoming).then((message) => {
+          if (message !== null && message.tags.some((tag) => tag[0] === 'e' && tag[1] === request.id)) onMessage(message);
+        });
+      },
+    });
+  }
+
+  /** Build and publish a sender copy. Only the user's other clients read it, so a refused prompt or relay costs the copy alone. */
+  async #publishCopy(relays: string[], buildCopy: () => Promise<VerifiedEvent>): Promise<void> {
+    const copy = await buildCopy().catch(() => null);
+    if (copy === null) return;
+    // It comes back on a reply filter. It is our own, never the broker's:
+    // marked opened, it costs no extension decrypt.
+    this.#rememberOpened(copy.id, Promise.resolve(null));
+    await Promise.allSettled(this.#pool.publish(relays, copy, { onauth: this.#onauth }));
+  }
+
+  #openWrapOnce(nip44: Cipher, wrap: NostrEvent): Promise<ChatMessage | null> {
+    const known = this.#openedWraps.get(wrap.id);
+    if (known) return known;
+    const opened = openWrap(nip44, wrap, this.#signer.pubkey, REGBY_MIDDLEMAN_PUBKEY);
+    this.#rememberOpened(wrap.id, opened);
+    return opened;
+  }
+
+  #rememberOpened(id: string, opened: Promise<ChatMessage | null>): void {
+    this.#openedWraps.set(id, opened);
+    // Oldest out first: a Map iterates in insertion order.
+    const oldest = this.#openedWraps.size > OPENED_WRAPS_MAX ? this.#openedWraps.keys().next().value : undefined;
+    if (oldest !== undefined) this.#openedWraps.delete(oldest);
   }
 
   /**
@@ -292,38 +436,30 @@ export class RegbyClient {
    * is the text the broker says it delivered, checked against the text this
    * merchant sent: a broker serving the customer something else shows up here.
    */
-  async #readNotice(event: NostrEvent, sentText: string): Promise<CodeNotice | null> {
-    const intent = readTag(event.tags, 'i');
+  async #readNotice(message: BrokerMessage, sentText: string): Promise<CodeNotice | null> {
+    const intent = readTag(message.tags, 'i');
     // A conflict names nobody and has no text to check.
     if (intent === CONFLICT_INTENT) return { redeemed: false };
     if (intent !== DELIVERED_INTENT) return null;
-    const customer = readPubkeyTag(event.tags, 'to');
+    const customer = readPubkeyTag(message.tags, 'to');
     if (customer === null) return null;
-    const textCheck = await this.#open(event.content).then(
+    const textCheck = await message.text().then(
       (text): TextCheck => (text === sentText ? 'same' : 'different'),
       (): TextCheck => 'unreadable',
     );
     return { customer, redeemed: true, textCheck };
   }
 
-  /** Plaintext of a broker reply; `""` travels unencrypted. */
-  #open(content: string): Promise<string> {
-    if (content === '') return Promise.resolve('');
-    // The 4 KB cap is the relay's promise, not the event's: bound before
-    // decrypting, with 2x slack so a relay counting bytes differently passes.
-    if (content.length > REGBY_MAX_WIRE_BYTES * 2) return Promise.reject(new Error('oversized'));
-    return this.#signer.decrypt(REGBY_MIDDLEMAN_PUBKEY, content);
-  }
-
   /**
-   * Connect and AUTH every relay before reading. These relays answer an
+   * Connect and AUTH every relay the request's spec can use before reading. These relays answer an
    * unauthenticated REQ with an empty EOSE instead of an auth-required, so a
    * reactive `onauth` alone would never see the reply. Ported from
    * `chat/src/services/nostr/authed-pool.ts`.
    */
-  async #readyRelays(): Promise<string[]> {
+  async #readyRelays(nip17: boolean): Promise<string[]> {
+    const usable = REGBY_RELAYS.filter((relay) => relay.nip17 || !nip17);
     const results = await Promise.allSettled(
-      REGBY_RELAYS.map(async (url) => {
+      usable.map(async ({ url }) => {
         await this.#authenticate(url);
         return url;
       }),

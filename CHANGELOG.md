@@ -4,6 +4,21 @@ All notable changes to this project are documented here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [1.11.0](https://github.com/ZenTenApp/regby-web/compare/v1.10.1...v1.11.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* read a bare regby_conflict, which names no customer ([50e61b4](https://github.com/ZenTenApp/regby-web/commit/50e61b4f4e73a9fab0fda878bfc85de734aec521))
+* read a refused redeem as regby_code_already_redeemed ([2090584](https://github.com/ZenTenApp/regby-web/commit/20905849b3a9d3b771b995433324c6d545b831ef))
+
+
+### Features
+
+* carry the code only in its tag and warn on a code conflict ([791e866](https://github.com/ZenTenApp/regby-web/commit/791e866399bb02b9a714d743e21dffe7381df0b7))
+* log in with one SSH passphrase that also names the wallet and Card ([bb3486b](https://github.com/ZenTenApp/regby-web/commit/bb3486b82449a12573f030cf158ee3f2a2066eb4))
+* use the Figma refresh glyph on the generate buttons ([d63113e](https://github.com/ZenTenApp/regby-web/commit/d63113e658736533f9aeda4908a541ea82f52f81))
+
 ## [1.10.1](https://github.com/ZenTenApp/regby-web/compare/v1.10.0...v1.10.1) (2026-11-22)
 
 

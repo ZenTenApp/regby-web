@@ -29,7 +29,7 @@ npm run dev:lan          # https on the LAN, so Paste works on a phone
 | script | does |
 | --- | --- |
 | `npm run build` | typecheck and build to `dist/` (static, host anywhere over https) |
-| `npm run build:staging` | the same against the staging broker, served from `/regby4/` |
+| `npm run build:staging` | the same against the staging broker, served from `/regby17/` |
 | `npm run typecheck` | `tsc -b` |
 | `npm test` | protocol helpers and SSH-to-npub parity vectors |
 
@@ -43,12 +43,17 @@ other commit types do nothing. The broker key comes from `.env.production`.
 Push to `staging` runs
 [.github/workflows/deploy-staging.yml](.github/workflows/deploy-staging.yml):
 every push builds with `npm run build:staging` (the staging broker key from
-`.env.staging`, base path `/regby4/`) and uploads to
-https://nostr.box/regby4/. No release or tag. Both workflows upload
+`.env.staging`, base path `/regby17/`) and uploads to
+https://nostr.box/regby17/. No release or tag. Both workflows upload
 through [scripts/deploy-sftp.sh](scripts/deploy-sftp.sh).
 
+Every pull request into `main` or `staging` runs
+[.github/workflows/checks.yml](.github/workflows/checks.yml): typecheck,
+tests and a build against the target branch's broker key, so a broken build
+shows on the pull request before the merge deploys it.
+
 Repo secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` (the docroot),
-`DEPLOY_PATH_STAGING` (the `regby4` folder in nostr.box's docroot,
+`DEPLOY_PATH_STAGING` (the `regby17` folder in nostr.box's docroot,
 emptied of anything the build lacks on every deploy), `DEPLOY_SSH_KEY`,
 `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan <DEPLOY_HOST>`, unhashed),
 `MATRIX_ACCESS_TOKEN`.
