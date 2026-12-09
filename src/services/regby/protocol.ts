@@ -1,7 +1,7 @@
 /**
  * ReGBY wire vocabulary, app side. Mirrors regby-middleware `src/protocol.ts`
  * (see its docs/protocol.md). The reply intent decides the outcome, never the
- * content: a success may carry empty content, a failure always does.
+ * content: a success may carry empty content, and a failure carries none.
  */
 import {
   HEX_PUBKEY_RE,
@@ -19,8 +19,22 @@ export const REPLY_INTENT = {
   request_regby_content: 'regby_content',
 } as const satisfies Record<RequestIntent, string>;
 
-/** Unsolicited notice to the merchant once its code is redeemed. */
+/**
+ * Unsolicited notice to the merchant that its code was redeemed, naming the
+ * customer who got the text (`to`). Its content is the text the broker
+ * delivered. Sent once per code.
+ */
 export const DELIVERED_INTENT = 'regby_content_delivered';
+
+/**
+ * Someone else already redeemed the code, inside its minute. Sent to the
+ * merchant once per refused customer, bare: no `to`, empty content. The
+ * warning on screen is the app's own. The customer gets the plain
+ * `regby_code_already_redeemed` failure. A security signal: whoever was first
+ * may have read the code off the merchant's screen, so the merchant screen
+ * warns loudly.
+ */
+export const CONFLICT_INTENT = 'regby_conflict';
 
 /** Failure replies per request. An intent missing here never matches and the
  *  user waits out the timeout, so keep it in step with the broker. */
@@ -114,8 +128,9 @@ export function assertMintable(content: string): void {
   if (BINARY_RE.test(content)) throw new RegbyError('binary');
 }
 
-/** Plaintext tag naming the code on every event about one; the broker sets it
- *  on its replies, and the app on the customer's redeem request. */
+/** Plaintext tag carrying the code, the only place it travels: the broker sets
+ *  it on its replies (the merchant reads the minted code from it), and the app
+ *  on the customer's redeem request, whose content is empty. */
 export const CODE_TAG = 'regby_code';
 
 export function readTag(tags: readonly string[][], name: string): string | undefined {
@@ -156,6 +171,28 @@ export function codeExpiresAt(requestCreatedAt: number, brokerNow: number, recei
 export function isBlankContent(content: string): boolean {
   return content.trim() === '';
 }
+
+/** Whether a notice's echoed text is the text the merchant sent. `unreadable`
+ *  when it would not decrypt, so a refused decrypt is not read as tampering. */
+export type TextCheck = 'same' | 'different' | 'unreadable';
+
+/**
+ * One notice the broker sent about a minted code: the customer who got the
+ * text (`DELIVERED_INTENT`, `redeemed`), named and with the echoed text
+ * checked, or one refused after it (`CONFLICT_INTENT`), which names nobody and
+ * carries no content.
+ */
+export type CodeNotice =
+  | {
+      redeemed: true;
+      /** Hex pubkey of the customer who got the text. */
+      customer: string;
+      textCheck: TextCheck;
+    }
+  | { redeemed: false };
+
+/** Receives a code's whole notice list, in arrival order, on each change. */
+export type CodeNoticeListener = (notices: readonly CodeNotice[]) => void;
 
 /** A pairing tag's pubkey, or null when absent or not hex. */
 export function readPubkeyTag(tags: readonly string[][], name: string): string | null {

@@ -24,6 +24,8 @@
   --panel: #f3f3f3;
   --danger: #d93a3a;
   --success: #2ca05e;
+  /* The merchant's code-conflict warning. */
+  --warning: #e8b62c;
 
   --merchant: #0f5a88;
   --customer: #0f8888;
@@ -470,20 +472,6 @@ textarea {
   color: var(--danger);
 }
 
-.link-button {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.link-button:disabled {
-  color: var(--muted);
-  cursor: progress;
-}
-
 .chip {
   display: inline-flex;
   align-items: center;
@@ -710,20 +698,6 @@ textarea {
   font-size: var(--text-xs);
 }
 
-/* A warning under a field (the Wallet and Card Labels'), inset to the field's text. */
-.field-hint[data-tone='danger'] {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 var(--field-inset);
-  color: var(--danger);
-  font-size: var(--text-2xs);
-}
-
-.field-hint[data-tone='danger'] svg {
-  flex-shrink: 0;
-}
-
 /* A wrapper (such as a form) that passes the card's column layout through,
    so a `.spacer` inside it still takes the spare height. */
 .card-fill {
@@ -770,6 +744,49 @@ textarea {
 
 .status[data-tone='success'] {
   color: var(--success);
+}
+
+/* Icon and lead word in colour, the instruction in the usual grey. */
+.status[data-tone='warning'] svg,
+.status[data-tone='warning'] strong {
+  color: var(--warning);
+}
+
+.status strong {
+  font-weight: 600;
+}
+
+/* A warning that must not be missed (`Alert`): boxed and titled, louder than
+   `.error`. */
+.alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 15px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--danger);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger) 8%, var(--card));
+  color: var(--danger);
+  font-size: var(--text-sm);
+  text-align: left;
+  white-space: normal;
+}
+
+.alert > svg {
+  flex-shrink: 0;
+  font-size: var(--text-lg);
+}
+
+.alert-title {
+  margin: 0 0 2px;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.alert-body {
+  margin: 0;
+  color: var(--text);
 }
 
 .spinner {
