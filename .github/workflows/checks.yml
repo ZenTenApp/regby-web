@@ -1,6 +1,6 @@
 name: Checks
 
-# Every pull request into a deployed branch (main, staging, staging-2) is
+# Every pull request into a deployed branch (main, staging) is
 # typechecked, tested and built before it merges, so a red build shows on the
 # pull request instead of failing the deploy after the merge. The build uses
 # the target branch's broker key (.env.production, .env.<branch>), the one its
@@ -8,7 +8,7 @@ name: Checks
 # Branches > Require status checks): "Typecheck, test and build".
 on:
   pull_request:
-    branches: [main, staging, staging-2]
+    branches: [main, staging]
 
 permissions:
   contents: read

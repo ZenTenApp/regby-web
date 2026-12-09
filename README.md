@@ -29,7 +29,7 @@ npm run dev:lan          # https on the LAN, so Paste works on a phone
 | script | does |
 | --- | --- |
 | `npm run build` | typecheck and build to `dist/` (static, host anywhere over https) |
-| `npm run build:staging` | the same against the staging broker, served from `/regby4/` |
+| `npm run build:staging` | the same against the staging broker, served from `/regby17/` |
 | `npm run typecheck` | `tsc -b` |
 | `npm test` | protocol helpers and SSH-to-npub parity vectors |
 
@@ -40,25 +40,21 @@ a `feat`/`fix` commit releases (semantic-release tags `vX.Y.Z`, writes
 `CHANGELOG.md`) and uploads `dist/` to https://regby.nostr.box/ over SFTP;
 other commit types do nothing. The broker key comes from `.env.production`.
 
-Push to `staging` or `staging-2` runs
+Push to `staging` runs
 [.github/workflows/deploy-staging.yml](.github/workflows/deploy-staging.yml):
-every push builds in the branch's mode, so with that branch's broker key from
-`.env.<branch>`, and uploads to its own folder: `staging` to
-https://nostr.box/regby4/, `staging-2` to https://nostr.box/regby17/.
-The folder is named once, as `SITE_DIR` in that workflow, which is also the
-build's base path. No release or tag. To build staging-2 locally:
-`npm run build -- --mode staging-2 --base /regby17/`. All of them upload
+every push builds with `npm run build:staging` (the staging broker key from
+`.env.staging`, base path `/regby17/`) and uploads to
+https://nostr.box/regby17/. No release or tag. Both workflows upload
 through [scripts/deploy-sftp.sh](scripts/deploy-sftp.sh).
 
-Every pull request into `main`, `staging` or `staging-2` runs
+Every pull request into `main` or `staging` runs
 [.github/workflows/checks.yml](.github/workflows/checks.yml): typecheck,
 tests and a build against the target branch's broker key, so a broken build
 shows on the pull request before the merge deploys it.
 
 Repo secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` (the docroot),
-`DEPLOY_PATH_STAGING` (the `regby4` folder in nostr.box's docroot,
-emptied of anything the build lacks on every deploy), `DEPLOY_PATH_STAGING_2`
-(the `regby17` folder, the same for staging-2), `DEPLOY_SSH_KEY`,
+`DEPLOY_PATH_STAGING` (the `regby17` folder in nostr.box's docroot,
+emptied of anything the build lacks on every deploy), `DEPLOY_SSH_KEY`,
 `DEPLOY_KNOWN_HOSTS` (`ssh-keyscan <DEPLOY_HOST>`, unhashed),
 `MATRIX_ACCESS_TOKEN`.
 
