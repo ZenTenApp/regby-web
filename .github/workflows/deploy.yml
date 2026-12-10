@@ -10,6 +10,11 @@ name: Release ReGBY Web
 # https://regby.nostr.box/ is updated over SFTP before the release is published,
 # so a release tag never points at something that failed to deploy.
 #
+# The same bundle is also served by GitHub Pages at https://regby.org/ (repo
+# Settings > Pages: source "GitHub Actions", custom domain regby.org). The
+# pages job deploys it after the release is published, so that mirror does not
+# share the guarantee above: a failed Pages deploy leaves a tag regby.org lacks.
+#
 # Single job on purpose: semantic-release core verifies branch push access even
 # in `--dry-run`, so the token needs `contents: write` just to compute the next
 # version. One job runs the write-capable semantic-release exactly once, and the
@@ -20,17 +25,18 @@ on:
       - main
   workflow_dispatch:
 
-# A newer push supersedes an in-flight run. Without cancel-in-progress, pushing
-# again mid-build leaves the older run's checkout behind remote main, and
-# semantic-release aborts with "branch is behind" and publishes nothing. It also
-# stops an older bundle from landing on the server after a newer one.
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   release:
     runs-on: ubuntu-latest
+    # A newer push supersedes an in-flight release. Without cancel-in-progress,
+    # pushing again mid-build leaves the older run's checkout behind remote main,
+    # and semantic-release aborts with "branch is behind" and publishes nothing.
+    # It also stops an older bundle from landing on the server after a newer
+    # one. Set on this job, not the workflow, so a push that releases nothing
+    # cannot cancel the pages or notify job of a release already published.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: true
     # contents: write -> push the release commit + tag (needed even by the dry
     # run's push-access check). issues/pull-requests: write -> GitHub plugin.
     permissions:
@@ -108,6 +114,15 @@ jobs:
           SITE_URL: https://regby.nostr.box/
         run: scripts/deploy-sftp.sh
 
+      # The bundle the pages job publishes to regby.org. Both sites serve from
+      # `/`, so this is the same dist/, not a second build. Dotfiles are left
+      # out, which only drops .htaccess, a cPanel file Pages ignores anyway.
+      - name: Upload GitHub Pages artifact
+        if: steps.dry.outputs.new_release_published == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
       # Matches the `regby-web-v*.tar.gz` glob in release.config.cjs, so the
       # exact deployed tree is attached to the GitHub Release.
       - name: Stage bundle tarball
@@ -126,6 +141,28 @@ jobs:
             @semantic-release/git@10
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Publishes the release job's Pages artifact to https://regby.org/. Its own
+  # job because deploy-pages needs the github-pages environment, and so the
+  # Pages write and OIDC token never reach the semantic-release action.
+  pages:
+    needs: release
+    if: needs.release.outputs.published == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    # Queued, never cancelled: deploys land one at a time in release order, and
+    # a half-done one is not dropped.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: https://regby.org/
+    steps:
+      - name: Deploy to regby.org
+        uses: actions/deploy-pages@v5
 
   # Separate job with no token permissions and no deploy key, so the
   # third-party action only ever sees the Matrix token. `needs` means it runs
