@@ -10,10 +10,11 @@ name: Release ReGBY Web
 # https://regby.nostr.box/ is updated over SFTP before the release is published,
 # so a release tag never points at something that failed to deploy.
 #
-# The same bundle is also served by GitHub Pages at https://regby.org/ (repo
-# Settings > Pages: source "GitHub Actions", custom domain regby.org). The
-# pages job deploys it after the release is published, so that mirror does not
-# share the guarantee above: a failed Pages deploy leaves a tag regby.org lacks.
+# The same bundle is also served by GitHub Pages at https://demo.regby.org/
+# (repo Settings > Pages: source "GitHub Actions", custom domain
+# demo.regby.org). The pages job deploys it after the release is published, so
+# that mirror does not share the guarantee above: a failed Pages deploy leaves a
+# tag demo.regby.org lacks.
 #
 # Single job on purpose: semantic-release core verifies branch push access even
 # in `--dry-run`, so the token needs `contents: write` just to compute the next
@@ -114,9 +115,9 @@ jobs:
           SITE_URL: https://regby.nostr.box/
         run: scripts/deploy-sftp.sh
 
-      # The bundle the pages job publishes to regby.org. Both sites serve from
-      # `/`, so this is the same dist/, not a second build. Dotfiles are left
-      # out, which only drops .htaccess, a cPanel file Pages ignores anyway.
+      # The bundle the pages job publishes to demo.regby.org. Both sites serve
+      # from `/`, so this is the same dist/, not a second build. Dotfiles are
+      # left out, which only drops .htaccess, a cPanel file Pages ignores anyway.
       - name: Upload GitHub Pages artifact
         if: steps.dry.outputs.new_release_published == 'true'
         uses: actions/upload-pages-artifact@v5
@@ -142,8 +143,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Publishes the release job's Pages artifact to https://regby.org/. Its own
-  # job because deploy-pages needs the github-pages environment, and so the
+  # Publishes the release job's Pages artifact to https://demo.regby.org/. Its
+  # own job because deploy-pages needs the github-pages environment, and so the
   # Pages write and OIDC token never reach the semantic-release action.
   pages:
     needs: release
@@ -159,9 +160,9 @@ jobs:
       cancel-in-progress: false
     environment:
       name: github-pages
-      url: https://regby.org/
+      url: https://demo.regby.org/
     steps:
-      - name: Deploy to regby.org
+      - name: Deploy to demo.regby.org
         uses: actions/deploy-pages@v5
 
   # Separate job with no token permissions and no deploy key, so the
