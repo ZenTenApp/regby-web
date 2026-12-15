@@ -10,7 +10,6 @@ import { getPublicKey } from 'nostr-tools/pure';
 import { describe, expect, it } from 'vitest';
 
 import { bip39SeedFromSshSeed, nostrKeyFromSshSeed } from './nip06';
-import { normalizeCardLabel } from './ssh-login';
 
 const ZERO_SEED = new Uint8Array(32);
 const TREZOR_SEED =
@@ -37,10 +36,5 @@ describe('Card label', () => {
 
   it('is case sensitive', () => {
     expect(pubkeyOf('Card')).not.toBe(pubkeyOf('card'));
-  });
-
-  it('drops only surrounding whitespace', () => {
-    expect(normalizeCardLabel('  my card \n')).toBe('my card');
-    expect(normalizeCardLabel('   ')).toBe('');
   });
 });

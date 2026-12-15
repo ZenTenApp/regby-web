@@ -13,9 +13,9 @@ Mobile-friendly web client for [ReGBY](../regby-middleware/docs/protocol.md).
 Login, after picking a role: a throwaway key for this tab, a NIP-07 signer
 extension, or a passphrase-protected Ed25519 OpenSSH key (pasted or from
 file). The SSH key uses the same derivation as `chat` and `usdt-pay`; its
-passphrase is the only string asked for and also names the wallet
-(`meltify -s`) and that wallet's Card (as in zentenpay), which is the npub
-you log in as.
+passphrase is the only string asked for and only decrypts the key. The npub
+you log in as is always the zero card: Card `0000` (as in zentenpay) of
+wallet `0000` (`meltify -s 0000`), with no way to type other labels.
 
 ## Run
 
