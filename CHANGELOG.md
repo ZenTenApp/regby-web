@@ -4,6 +4,27 @@ All notable changes to this project are documented here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [2.0.0](https://github.com/ZenTenApp/regby-web/compare/v1.11.1...v2.0.0) (2026-12-16)
+
+
+* feat!: log in with SSH as the zero card ([96adb90](https://github.com/ZenTenApp/regby-web/commit/96adb90f798e0c4fafa085ddd981ac6693eb6264))
+
+
+### Features
+
+* **customer:** filled Copy Content button and quiet Clear ([90f62fd](https://github.com/ZenTenApp/regby-web/commit/90f62fd0352e3ade86841594559303e9482a3c95))
+* log in with one SSH passphrase that also names the wallet and Card ([efed82a](https://github.com/ZenTenApp/regby-web/commit/efed82a853b546a384cd55a9ad4466063523f924))
+* **regby:** repeat the wrap's expiration on the NIP-17 message ([6ea14a7](https://github.com/ZenTenApp/regby-web/commit/6ea14a7b1bb29bab02aab6ad360b659c658accd4))
+* **regby:** send requests as NIP-17 gift wraps when the signer can seal ([fc9c150](https://github.com/ZenTenApp/regby-web/commit/fc9c1506e9dc86dbdf98e859a68e5e98100fbba1))
+* **regby:** wrap a sender copy of every NIP-17 request ([0504f2a](https://github.com/ZenTenApp/regby-web/commit/0504f2a7e9c5c2bd945cd4770e7e65eb6fc3717a))
+* use the Figma refresh glyph on the generate buttons ([0e8136d](https://github.com/ZenTenApp/regby-web/commit/0e8136da14642ec26a2bf9a88febdbc4c3b3ab9f))
+
+
+### BREAKING CHANGES
+
+* every SSH user lands on a new npub, the zero card of
+their key, instead of the Card named by their passphrase.
+
 ## [1.11.1](https://github.com/ZenTenApp/regby-web/compare/v1.11.0...v1.11.1) (2026-12-10)
 
 
