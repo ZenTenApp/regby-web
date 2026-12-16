@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.11.1](https://github.com/ZenTenApp/regby-web/compare/v1.11.0...v1.11.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* cut a release so GitHub Pages deploys regby.org ([b48c545](https://github.com/ZenTenApp/regby-web/commit/b48c545d141edc4c4174e51381d43793dff3d067))
+
 # [1.11.0](https://github.com/ZenTenApp/regby-web/compare/v1.10.1...v1.11.0) (2026-12-09)
 
 
