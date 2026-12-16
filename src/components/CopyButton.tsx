@@ -13,10 +13,12 @@ type CopyState = 'idle' | 'copied' | 'failed';
 const ICON = { idle: CopyIcon, copied: Check, failed: CircleAlert } as const;
 const STATE_TEXT: Record<Exclude<CopyState, 'idle'>, string> = { copied: 'Copied', failed: 'Copy failed' };
 
-/** `icon` sits inline beside what it copies; `text` is a labelled action
- *  ("Copy content"). Both name what is copied with `label`. */
+/** `icon` sits inline beside what it copies; `button` is the screen's filled,
+ *  labelled copy action ("Copy Content"), whose feedback is the icon and label
+ *  alone since colour would not show on the fill. Both name what is copied
+ *  with `label`. */
 interface CopyButtonProps {
-  variant: 'icon' | 'text';
+  variant: 'icon' | 'button';
   text: string;
   label: string;
 }
@@ -44,14 +46,9 @@ export function CopyButton({ variant, text, label }: CopyButtonProps) {
   const Icon = ICON[state];
   // width/height rather than lucide's `size`, which the SVGR glyph lacks.
   const icon = <Icon width={ICON_SIZE} height={ICON_SIZE} />;
-  if (variant === 'text') {
+  if (variant === 'button') {
     return (
-      <button
-        type="button"
-        className="text-button"
-        data-state={state}
-        onClick={() => void copy()}
-      >
+      <button type="button" className="btn" data-state={state} onClick={() => void copy()}>
         {icon}
         {state === 'idle' ? `Copy ${label}` : STATE_TEXT[state]}
       </button>
