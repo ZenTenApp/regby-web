@@ -3,36 +3,31 @@
  * option. `--count` and `--thumb` come from the markup, so the geometry
  * follows the option list instead of being written per option.
  */
-import type { ComponentType, CSSProperties, SVGProps } from 'react';
+import type { CSSProperties } from 'react';
 
-import { ICON_SIZE } from './icon';
-
-export interface SegmentOption {
-  label: string;
-  Icon: ComponentType<SVGProps<SVGSVGElement>>;
-}
+import { ICON_SIZE, type LabelledIcon } from './icon';
 
 interface SegmentedProps<T extends string> {
   /** Screen-reader name of the group. */
-  label: string;
+  ariaLabel: string;
   order: readonly T[];
-  options: Record<T, SegmentOption>;
+  options: Record<T, LabelledIcon>;
   value: T;
   onChange: (value: T) => void;
   /** Options shown but not pickable, such as a spec the signer lacks. */
   isDisabled?: (value: T) => boolean;
 }
 
-export function Segmented<T extends string>({ label, order, options, value, onChange, isDisabled }: SegmentedProps<T>) {
+export function Segmented<T extends string>({ ariaLabel, order, options, value, onChange, isDisabled }: SegmentedProps<T>) {
   return (
     <div
       className="segmented"
       role="radiogroup"
-      aria-label={label}
+      aria-label={ariaLabel}
       style={{ '--count': order.length, '--thumb': order.indexOf(value) } as CSSProperties}
     >
       {order.map((option) => {
-        const { label: text, Icon } = options[option];
+        const { label, Icon } = options[option];
         return (
           <button
             key={option}
@@ -40,11 +35,11 @@ export function Segmented<T extends string>({ label, order, options, value, onCh
             role="radio"
             className="segment"
             aria-checked={value === option}
-            disabled={isDisabled?.(option) ?? false}
+            disabled={isDisabled?.(option)}
             onClick={() => onChange(option)}
           >
             <Icon width={ICON_SIZE} height={ICON_SIZE} />
-            {text}
+            {label}
           </button>
         );
       })}

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ExtensionError, detectExtension, extensionSigner, generatedSigner, type Signer } from '@/services/keys/signer';
 
-export interface Identity {
+interface Identity {
   signer: Signer;
   source: 'extension' | 'demo';
   /** Why an installed extension was passed over for a demo key. */
@@ -39,6 +39,7 @@ export function useLogin() {
   // An extension answer that comes after "use a demo key" must not replace it.
   const settled = useRef(false);
 
+  // A factory, so an answer that loses the race never generates a key.
   const settle = useCallback((make: () => Identity) => {
     if (settled.current) return;
     settled.current = true;

@@ -2,9 +2,10 @@
  * The ReGBY round-trip over the dedicated DM relays: send a request to the
  * broker and wait for the reply that names it in `e`.
  *
- * Requests go out in the spec the user picked at login: NIP-17 gift wraps
- * (sealed with NIP-44) or NIP-04 kind 4s. The broker answers in the spec it
- * was asked in, so each request listens for its reply in its own spec.
+ * Requests go out in the client's spec (App picks it with `usableSpec`):
+ * NIP-17 gift wraps (sealed with NIP-44) or NIP-04 kind 4s. The broker
+ * answers in the spec it was asked in, so each request listens for its reply
+ * in its own spec.
  *
  * One client per visit to a role; it owns the relay sockets and closes
  * them when the user leaves the role.
@@ -295,7 +296,7 @@ export class RegbyClient {
   ): Promise<SentRequest> {
     const cipher = specCipher(this.#signer, this.#spec);
     if (cipher === null) throw new RegbyError('signer');
-    const relays = await this.#readyRelays(this.#spec === 'nip17');
+    const relays = await this.#readyRelays(this.#spec);
     const createdAt = nowSeconds();
     const draft: RequestDraft = {
       createdAt,
@@ -472,8 +473,8 @@ export class RegbyClient {
    * reactive `onauth` alone would never see the reply. Ported from
    * `chat/src/services/nostr/authed-pool.ts`.
    */
-  async #readyRelays(nip17: boolean): Promise<string[]> {
-    const usable = REGBY_RELAYS.filter((relay) => relay.nip17 || !nip17);
+  async #readyRelays(spec: DmSpec): Promise<string[]> {
+    const usable = REGBY_RELAYS.filter((relay) => relay.nip17 || spec === 'nip04');
     const results = await Promise.allSettled(
       usable.map(async ({ url }) => {
         await this.#authenticate(url);

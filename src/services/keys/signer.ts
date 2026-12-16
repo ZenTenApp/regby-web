@@ -9,7 +9,6 @@ import type { EventTemplate, VerifiedEvent } from 'nostr-tools/pure';
 import { decrypt as nip04Decrypt, encrypt as nip04Encrypt } from 'nostr-tools/nip04';
 import { decrypt as nip44Decrypt, encrypt as nip44Encrypt, getConversationKey } from 'nostr-tools/nip44';
 
-import { wipe } from '@/lib/bytes';
 import { delay } from '@/lib/delay';
 
 /** One encryption scheme between this key and a peer. */
@@ -25,14 +24,12 @@ export interface Signer {
   nip04: Cipher | null;
   /** NIP-44, for NIP-17 seals; null when an extension lacks it. */
   nip44: Cipher | null;
-  /** Zero the local key. A no-op for an extension. */
-  dispose(): void;
 }
 
-/** Takes ownership of `secretKey`; `dispose` wipes it. */
 /** A key held in this page: both ciphers, always. */
 export type LocalSigner = Signer & { nip04: Cipher; nip44: Cipher };
 
+/** Keeps `secretKey` in this closure for as long as the page lives. */
 export function localSigner(secretKey: Uint8Array): LocalSigner {
   const pubkey = getPublicKey(secretKey);
   return {
@@ -46,7 +43,6 @@ export function localSigner(secretKey: Uint8Array): LocalSigner {
       encrypt: (peer, plaintext) => Promise.resolve(nip44Encrypt(plaintext, getConversationKey(secretKey, peer))),
       decrypt: (peer, ciphertext) => Promise.resolve(nip44Decrypt(ciphertext, getConversationKey(secretKey, peer))),
     },
-    dispose: () => wipe(secretKey),
   };
 }
 
@@ -106,6 +102,5 @@ export async function extensionSigner(): Promise<Signer> {
     },
     nip04,
     nip44,
-    dispose: () => undefined,
   };
 }

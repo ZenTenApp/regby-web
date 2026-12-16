@@ -8,15 +8,15 @@ import { Fragment } from 'react';
 
 import { Page } from '@/components/Layout';
 import { Logo } from '@/components/Logo';
-import { Segmented, type SegmentOption } from '@/components/Segmented';
+import { Segmented } from '@/components/Segmented';
 import { Spinner } from '@/components/Spinner';
-import { ICON_SIZE } from '@/components/icon';
+import { ICON_SIZE, type LabelledIcon } from '@/components/icon';
 import { ROLES, ROLE_ORDER, type Role } from '@/components/roles';
 import { shortNpub } from '@/lib/npub';
 import { readySigner, type LoginState } from '@/lib/use-login';
 import { specCipher, type DmSpec } from '@/services/regby/client';
 
-const SPECS: Record<DmSpec, SegmentOption> = {
+const SPECS: Record<DmSpec, LabelledIcon> = {
   nip04: { label: 'NIP-04', Icon: Lock },
   nip17: { label: 'NIP-17', Icon: Gift },
 };
@@ -54,7 +54,7 @@ export function LoginScreen({ login, spec, onSpec, onRole, onSkipExtension }: Lo
       <p className="tagline">Simple Nostr Pairing Communications Protocol</p>
 
       <Segmented
-        label="Encryption"
+        ariaLabel="Encryption"
         order={SPEC_ORDER}
         options={SPECS}
         value={spec}

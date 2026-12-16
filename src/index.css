@@ -289,9 +289,7 @@ textarea {
   margin: 0 auto;
 }
 
-/* Segmented toggle (`Segmented`): a grey track with a grey thumb that
-   slides under the picked option. `--count` and `--thumb` come from the
-   markup, so the geometry follows the option list. */
+/* See `Segmented`. */
 .segmented {
   /* Figma: 392x80 track, 180x60 options 12 px apart, scaled to the column. */
   --pad: 8px;
@@ -347,7 +345,7 @@ textarea {
   color: var(--on-accent);
 }
 
-/* A spec the signer cannot speak. */
+/* An option that cannot be picked (a spec the signer lacks). */
 .segment:disabled {
   color: var(--disabled-text);
   cursor: not-allowed;
