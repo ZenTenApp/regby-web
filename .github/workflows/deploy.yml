@@ -16,7 +16,7 @@ name: Release ReGBY Web
 # that mirror does not share the guarantee above: a failed Pages deploy leaves a
 # tag demo.regby.org lacks.
 #
-# Single job on purpose: semantic-release core verifies branch push access even
+# One release job on purpose: semantic-release core verifies branch push access even
 # in `--dry-run`, so the token needs `contents: write` just to compute the next
 # version. One job runs the write-capable semantic-release exactly once, and the
 # build + deploy are skipped in-line when no release is due.
@@ -44,7 +44,8 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-    # Read by the notify job, which runs apart from this job's token and key.
+    # Read by the pages and notify jobs, which run apart from this job's token
+    # and key.
     outputs:
       published: ${{ steps.dry.outputs.new_release_published }}
       version: ${{ steps.dry.outputs.new_release_version }}
@@ -153,8 +154,8 @@ jobs:
     permissions:
       pages: write
       id-token: write
-    # Queued, never cancelled: deploys land one at a time in release order, and
-    # a half-done one is not dropped.
+    # A running deploy is never cancelled: a newer one waits for it, replacing
+    # any older one still waiting, so the latest release lands last.
     concurrency:
       group: pages
       cancel-in-progress: false

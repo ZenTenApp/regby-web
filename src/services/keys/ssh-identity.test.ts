@@ -2,8 +2,8 @@
  * The same SSH key must be the same npub here as in chat and usdt-pay. The
  * expected pubkeys are chat's own vectors (`chat/src/services/ssh/ssh.test.ts`),
  * which chat in turn pinned against usdt-pay's original implementation. The
- * login then names a wallet and Card with the passphrase; its vector pins
- * that mapping, since a change there moves every user to another npub.
+ * login then opens the zero card; its vector pins that mapping, since a
+ * change there moves every user to another npub.
  */
 import { readFileSync } from 'node:fs';
 
@@ -35,11 +35,11 @@ describe('SSH key to Nostr identity', () => {
     );
   });
 
-  it('logs in as the Card of `meltify -s <passphrase>`, named by the passphrase', () => {
+  it('logs in as Card `0000` of `meltify -s 0000`', () => {
     const request = sshLoginRequest({ pem: fixture('encrypted-ed25519.pem'), passphrase: 'test-passphrase' });
-    expect(request).toMatchObject({ subaccount: 'test-passphrase', cardLabel: 'test-passphrase' });
+    expect(request).toMatchObject({ subaccount: '0000', cardLabel: '0000' });
     expect(getPublicKey(sshSecretKey(request))).toBe(
-      '88e117bc59c14f868360d8fc99b03316c57b74e4f0c77446a6b26ff6f5bd4d61',
+      '93a3b570070892a22693088314490cf8ca0831ffd88f661ce56ee56a3b3f1089',
     );
   });
 

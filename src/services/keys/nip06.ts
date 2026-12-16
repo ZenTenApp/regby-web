@@ -36,8 +36,9 @@ function nostrKeyFromSeed(seed: Uint8Array): Uint8Array {
  * The BIP39 seed a 32-byte SSH seed roots. The seed is re-encoded as the
  * identity's 24 words (a re-encoding, not a derivation); a card label is the
  * BIP39 passphrase over them, making a Card as zentenpay does, and an empty
- * one is the plain wallet. Pass the label already normalised
- * (`normalizeCardLabel`). The returned seed is the caller's to wipe.
+ * one is the plain wallet. The label goes in as is, so it must already be
+ * trimmed, as zentenpay's `normaliseCardLabel` does. The returned seed is
+ * the caller's to wipe.
  */
 export function bip39SeedFromSshSeed(sshSeed: Uint8Array, cardLabel: string): Uint8Array {
   return mnemonicToSeedSync(entropyToMnemonic(sshSeed, wordlist), cardLabel);

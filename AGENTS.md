@@ -19,8 +19,9 @@ directly, or types the code and gets the text back through the broker.
   writes without one) and a NIP-40 `expiration` within 72 h.
 - The SSH login must use the same derivation as `chat` and `usdt-pay`
   (Ed25519 seed -> BIP39 entropy -> NIP-06 `m/44'/1237'/0'/0/0`, pinned by
-  chat's vectors), with the key's passphrase as both labels: it first
+  chat's vectors), always as the zero card: `0000` as both labels, never
+  typed (the passphrase only decrypts the key). The wallet label first
   replaces the seed with meltify's `-s` derivation,
-  `SHA256(SHA256(name) || seed)` (untrimmed), as chat's subaccount does, then
-  is the BIP39 passphrase over those words (trimmed), as zentenpay's Cards.
+  `SHA256(SHA256(name) || seed)`, as chat's subaccount does, then the card
+  label is the BIP39 passphrase over those words, as zentenpay's Cards.
 - Secrets (PEM, passphrase, secret key) never enter React state.

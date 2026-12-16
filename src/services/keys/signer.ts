@@ -7,27 +7,44 @@
 import { generateSecretKey, getPublicKey, finalizeEvent, verifyEvent } from 'nostr-tools/pure';
 import type { EventTemplate, VerifiedEvent } from 'nostr-tools/pure';
 import { decrypt as nip04Decrypt, encrypt as nip04Encrypt } from 'nostr-tools/nip04';
+import { decrypt as nip44Decrypt, encrypt as nip44Encrypt, getConversationKey } from 'nostr-tools/nip44';
 
 import { wipe } from '@/lib/bytes';
+
+/** One encryption scheme between this key and a peer. */
+export interface Cipher {
+  encrypt(peer: string, plaintext: string): Promise<string>;
+  decrypt(peer: string, ciphertext: string): Promise<string>;
+}
 
 export interface Signer {
   readonly pubkey: string;
   signEvent(template: EventTemplate): Promise<VerifiedEvent>;
-  /** NIP-04, the only scheme the broker opens a kind 4 with. */
-  encrypt(peer: string, plaintext: string): Promise<string>;
-  decrypt(peer: string, ciphertext: string): Promise<string>;
+  /** NIP-04, for kind 4 requests and replies. */
+  nip04: Cipher | null;
+  /** NIP-44, for NIP-17 seals; null when an extension lacks it. */
+  nip44: Cipher | null;
   /** Zero the local key. A no-op for an extension. */
   dispose(): void;
 }
 
 /** Takes ownership of `secretKey`; `dispose` wipes it. */
-export function localSigner(secretKey: Uint8Array): Signer {
+/** A key held in this page: both ciphers, always. */
+export type LocalSigner = Signer & { nip04: Cipher; nip44: Cipher };
+
+export function localSigner(secretKey: Uint8Array): LocalSigner {
   const pubkey = getPublicKey(secretKey);
   return {
     pubkey,
     signEvent: (template) => Promise.resolve(finalizeEvent(template, secretKey)),
-    encrypt: (peer, plaintext) => Promise.resolve(nip04Encrypt(secretKey, peer, plaintext)),
-    decrypt: (peer, ciphertext) => Promise.resolve(nip04Decrypt(secretKey, peer, ciphertext)),
+    nip04: {
+      encrypt: (peer, plaintext) => Promise.resolve(nip04Encrypt(secretKey, peer, plaintext)),
+      decrypt: (peer, ciphertext) => Promise.resolve(nip04Decrypt(secretKey, peer, ciphertext)),
+    },
+    nip44: {
+      encrypt: (peer, plaintext) => Promise.resolve(nip44Encrypt(plaintext, getConversationKey(secretKey, peer))),
+      decrypt: (peer, ciphertext) => Promise.resolve(nip44Decrypt(ciphertext, getConversationKey(secretKey, peer))),
+    },
     dispose: () => wipe(secretKey),
   };
 }
@@ -42,16 +59,19 @@ export class ExtensionError extends Error {
 }
 
 /**
- * Connect a NIP-07 extension. Refuses one without NIP-04, since every ReGBY
- * message is a NIP-04 kind 4, and re-verifies every signature it hands back:
- * an extension is another program, and a bad signature would only surface as
- * a relay silently dropping the request.
+ * Connect a NIP-07 extension. It needs NIP-44 (for NIP-17) or NIP-04, and
+ * re-verifies every signature it hands back: an extension is another program,
+ * and a bad signature would only surface as a relay silently dropping the
+ * request.
  */
 export async function extensionSigner(): Promise<Signer> {
   const nostr = window.nostr;
   if (!nostr) throw new ExtensionError('No Nostr signer extension found in this browser.');
-  const nip04 = nostr.nip04;
-  if (!nip04) throw new ExtensionError('Your signer extension does not support NIP-04 encryption.');
+  const nip04 = nostr.nip04 ?? null;
+  const nip44 = nostr.nip44 ?? null;
+  if (!nip04 && !nip44) {
+    throw new ExtensionError('Your signer extension supports neither NIP-44 nor NIP-04 encryption.');
+  }
   const pubkey = await nostr.getPublicKey();
   return {
     pubkey,
@@ -62,8 +82,8 @@ export async function extensionSigner(): Promise<Signer> {
       }
       return event;
     },
-    encrypt: (peer, plaintext) => nip04.encrypt(peer, plaintext),
-    decrypt: (peer, ciphertext) => nip04.decrypt(peer, ciphertext),
+    nip04,
+    nip44,
     dispose: () => undefined,
   };
 }

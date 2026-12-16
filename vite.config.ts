@@ -8,8 +8,8 @@ import svgr from 'vite-plugin-svgr';
 import tsconfigPaths from 'vite-tsconfig-paths';
 
 // CI sets package.json to the version it deploys before it builds: the release
-// being tagged, or `<release>-staging.<run>` on staging, so the footer always
-// names the build that is live.
+// being tagged, or `<release>-<branch>.<run>` on a staging branch, so the
+// footer always names the build that is live.
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
   version: string;
 };

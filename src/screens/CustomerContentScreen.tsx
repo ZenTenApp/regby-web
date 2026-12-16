@@ -41,7 +41,7 @@ export function CustomerContentScreen({ content, code, from, onBack }: CustomerC
           empty ? (
             <p className="content-panel-note">No content provided. Intended only for pairing npubs.</p>
           ) : (
-            <CopyButton variant="text" text={content} label="content" />
+            <CopyButton variant="button" text={content} label="Content" />
           )
         }
       >
@@ -52,7 +52,8 @@ export function CustomerContentScreen({ content, code, from, onBack }: CustomerC
       {/* Same place as the redeem screen's code, so the boxes stay put across the redeem. */}
       <div className="code-after-content">
         <CodeDisplay code={code} />
-        <button type="button" className="btn code-action" onClick={onBack}>
+        {/* Quiet beside Copy Content, the one filled action on this screen. */}
+        <button type="button" className="btn btn-secondary code-action" onClick={onBack}>
           <X size={ICON_SIZE} />
           Clear
         </button>

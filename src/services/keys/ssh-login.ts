@@ -11,13 +11,11 @@ import type { KeyWorkerRequestMap } from '@/services/worker/protocol';
 import { localSigner, type Signer } from './signer';
 
 /**
- * The card label as it enters BIP39: trimmed, as zentenpay's
- * `normaliseCardLabel`, so the same label opens the same Card there. Empty
- * means no Card. Here, not in `nip06`, so the main bundle skips the wordlist.
+ * The zero card's label, used as both the wallet (`meltify -s 0000`) and that
+ * wallet's Card, so the passphrase only decrypts the key and there is no
+ * label to type. The passphrase step shows it.
  */
-export function normalizeCardLabel(raw: string): string {
-  return raw.trim();
-}
+export const ZERO_CARD_LABEL = '0000';
 
 /** bcrypt rounds of a pasted key, or a `KeyError`. */
 export function inspectSshKey(pem: string): number {
@@ -37,13 +35,12 @@ interface SshCredentials {
   passphrase: string;
 }
 
-/** One typed string opens everything: it decrypts the key, then names the
- *  wallet (`meltify -s`, as typed, since meltify hashes it byte for byte) and
- *  that wallet's Card (normalised). The worker keeps the two labels apart, so
- *  the construction stays the one chat and zentenpay share. Every user's npub
- *  rests on this mapping, so a test pins it. */
+/** One value, two labels: the worker applies them as separate steps
+ *  (`meltify -s`, then the BIP39 passphrase), the construction chat and
+ *  zentenpay share. Every user's npub rests on this mapping, so a test pins
+ *  it. */
 export function sshLoginRequest({ pem, passphrase }: SshCredentials): KeyWorkerRequestMap['ssh-login'] {
-  return { pem, passphrase, subaccount: passphrase, cardLabel: normalizeCardLabel(passphrase) };
+  return { pem, passphrase, subaccount: ZERO_CARD_LABEL, cardLabel: ZERO_CARD_LABEL };
 }
 
 export async function loginWithSsh(credentials: SshCredentials): Promise<Signer> {

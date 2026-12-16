@@ -1,8 +1,8 @@
 /**
  * Log in with an encrypted OpenSSH Ed25519 key, in two steps: the key, then
- * its passphrase. The passphrase is the only string asked for: it decrypts
- * the key and also names the wallet and its Card (see `loginWithSsh`), so one
- * key and passphrase is always the same npub.
+ * its passphrase. The passphrase is the only string asked for and only
+ * decrypts the key: the login always opens the zero card (see
+ * `sshLoginRequest`), so one key is always the same npub.
  *
  * The key is never shown: Paste reads it from the clipboard (then clears the
  * clipboard) and Upload from a file, into a ref. The passphrase lives only in
@@ -27,6 +27,7 @@ import {
   inspectSshKey,
   loginWithSsh,
   prepareSshLogin,
+  ZERO_CARD_LABEL,
 } from '@/services/keys/ssh-login';
 
 /** An Ed25519 key file is well under 1 KiB; anything this big is the wrong file. */
@@ -37,6 +38,9 @@ const ESTIMATE_FLOOR_SECONDS = 3;
 
 /** With no key field to paste into, the file is the only other way in. */
 const PASTE_BLOCKED_TEXT = 'Clipboard access was blocked. Upload the key file instead.';
+
+/** The labels are fixed, so the user is told which identity the key opens. */
+const ZERO_CARD_TEXT = `Logs in as the zero card (Wallet and Card ${ZERO_CARD_LABEL}).`;
 
 /** The key stays readable by the next paste, so the user has to overwrite it. */
 const CLIPBOARD_NOT_CLEARED_TEXT = 'Could not clear the clipboard. Copy something else over your key.';
@@ -195,9 +199,13 @@ export function SshKeyScreen({ role, onBack, onSigner }: SshKeyScreenProps) {
             ref={passRef}
             placeholder="Enter Passphrase..."
             autoComplete="off"
+            aria-describedby="zero-card"
             disabled={busy}
             onChange={(event) => setHasPass(event.target.value !== '')}
           />
+          <p id="zero-card" className="field-hint">
+            {ZERO_CARD_TEXT}
+          </p>
           <div className="spacer" />
           <div className="stack">
             <button type="submit" className="btn" disabled={!hasPass || busy}>

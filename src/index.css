@@ -4,8 +4,12 @@
   --text: #111318;
   /* Back, switch labels, countdown. */
   --muted: #8a909e;
-  /* Subtitles, counters, the sender line, the eye toggle. */
+  /* Subtitles, counters, the eye toggle. */
   --subtle: #a7a7a7;
+  /* The sender line over the redeemed text and its copy icon. */
+  --sender: #a7acb6;
+  /* Label of a framed action second to a filled one (Clear under Copy Content). */
+  --secondary: #8d8d8d;
   /* Placeholders and the footer. */
   --faint: #b6b6b6;
   /* Chip labels and icons. */
@@ -417,31 +421,38 @@ textarea {
   background: var(--toggle-track);
 }
 
-/* Frameless actions: a bare icon (copy, regenerate) or an icon with a label
-   (Copy content). Copy feedback colours both the same way. */
-.icon-button,
-.text-button {
+/* Second to a filled action above it (Clear under Copy Content): framed white,
+   a grey label that darkens on hover. Figma: 2 px #F0F0F0, label #8D8D8D. */
+.btn-secondary {
+  border: 1.5px solid var(--hairline);
+  background: var(--field);
+  color: var(--secondary);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  filter: none;
+  color: var(--text);
+}
+
+/* Frameless icon actions (copy, regenerate): accent-coloured, 36 px hit area,
+   recoloured by copy feedback. */
+.icon-button {
   display: inline-flex;
   align-items: center;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  cursor: pointer;
-}
-
-.icon-button:hover:not(:disabled),
-.text-button:hover {
-  background: var(--toggle-track);
-}
-
-/* Accent-coloured, 36 px hit area. */
-.icon-button {
   justify-content: center;
   width: 36px;
   height: 36px;
   flex-shrink: 0;
   padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
   color: var(--accent);
+  cursor: pointer;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--toggle-track);
 }
 
 .icon-button:disabled {
@@ -449,26 +460,11 @@ textarea {
   cursor: not-allowed;
 }
 
-/* Ink label, accent icon. */
-.text-button {
-  gap: 6px;
-  padding: 4px 6px;
-  color: var(--ink);
-  font-size: var(--text-xs);
-  font-weight: 700;
-}
-
-.text-button svg {
-  color: var(--accent);
-}
-
-.icon-button[data-state='copied'],
-.text-button[data-state='copied'] svg {
+.icon-button[data-state='copied'] {
   color: var(--success);
 }
 
-.icon-button[data-state='failed'],
-.text-button[data-state='failed'] svg {
+.icon-button[data-state='failed'] {
   color: var(--danger);
 }
 
@@ -1006,8 +1002,8 @@ img.qr {
   background: var(--strip);
 }
 
+/* The copy icon follows the sender rather than sitting at the far end. */
 .content-panel-head {
-  justify-content: space-between;
   padding: 0 2px 0 12px;
   color: var(--subtle);
   font-size: var(--text-xs);
@@ -1025,19 +1021,14 @@ img.qr {
   height: 14.4px;
 }
 
-/* Figma's 20 px glyph on Copy content, scaled, with the same slack. */
-.content-panel-foot .text-button svg {
-  width: 18px;
-  height: 18px;
-}
-
 /* Grey like the sender it copies; the copied and failed colours still show. */
 .content-panel-head .icon-button[data-state='idle'] {
-  color: var(--subtle);
+  color: var(--sender);
 }
 
 .content-panel-from {
   overflow: hidden;
+  color: var(--sender);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1058,6 +1049,18 @@ img.qr {
 .content-panel-foot {
   justify-content: center;
   padding: 0 12px;
+}
+
+/* Copy Content fills the strip but a thin rim. Figma: 438x50 in the 448x60 strip. */
+.content-panel-foot:has(> .btn) {
+  padding: 3px;
+}
+
+.content-panel-foot .btn {
+  flex: 1;
+  gap: 6px;
+  min-height: 38px;
+  border-radius: var(--radius-sm);
 }
 
 .content-panel-note {

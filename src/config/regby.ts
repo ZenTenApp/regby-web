@@ -14,11 +14,13 @@ if (!HEX_PUBKEY_RE.test(rawMiddlemanPubkey)) {
 /** The broker's pubkey; every request is encrypted to it and every reply must be signed by it. */
 export const REGBY_MIDDLEMAN_PUBKEY = rawMiddlemanPubkey;
 
-/** Operator-run DM relays: kind 4 only, NIP-42 AUTH, `client` tag required. */
-export const REGBY_RELAYS: readonly string[] = [
-  'wss://dm1.zentext.me',
-  'wss://dm2.nostr.box',
-  'wss://dm3.npub.cx',
+/** Operator-run DM relays: NIP-42 AUTH, `client` tag required. All take
+ *  kind 4; `nip17` marks those that take a gift wrap from a one-time key,
+ *  which dm3 refuses (probed 2026-11-29). */
+export const REGBY_RELAYS: readonly { url: string; nip17: boolean }[] = [
+  { url: 'wss://dm1.zentext.me', nip17: true },
+  { url: 'wss://dm2.nostr.box', nip17: true },
+  { url: 'wss://dm3.npub.cx', nip17: false },
 ];
 
 export const REGBY_KIND = 4;
@@ -41,11 +43,14 @@ export const REGBY_CLOCK_SKEW_SECONDS = 30;
 /** Relays cap NIP-40 expiration at 72 h; one minute under absorbs clock skew. */
 export const REGBY_EVENT_EXPIRY_SECONDS = 72 * 60 * 60 - 60;
 
-/** Broker cap on plaintext characters. */
+/** Broker's cheap first bound on plaintext characters; `fitsRelays` is the real limit. */
 export const REGBY_MAX_CONTENT_CHARS = 4096;
 
-/** Relay cap on the ENCRYPTED content field, in bytes. */
-export const REGBY_MAX_WIRE_BYTES = 4 * 1024;
+/** The relays refuse an event whose JSON is over this many bytes. */
+export const REGBY_MAX_EVENT_BYTES = 4096;
+
+/** The broker's `client` tag, part of the size of every reply it sends. */
+export const BROKER_CLIENT_NAME = 'regby-middleware';
 
 /** How long to wait for the broker to answer a request. */
 export const REGBY_REQUEST_TIMEOUT_MS = 20_000;

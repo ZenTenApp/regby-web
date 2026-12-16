@@ -1,7 +1,7 @@
 name: Deploy ReGBY Web staging
 
 # Every push to `staging` builds against the staging broker (.env.staging) and
-# uploads to https://nostr.box/regby4/. No release, tag or changelog:
+# uploads to https://nostr.box/regby17/. No release, tag or changelog:
 # those belong to main (deploy.yml). Same host and secrets as production except
 # the path, DEPLOY_PATH_STAGING.
 on:
@@ -28,7 +28,7 @@ jobs:
     # it and the deploy guard checks DEPLOY_PATH against it. Must match the
     # --base of `build:staging` in package.json.
     env:
-      SITE_DIR: regby4
+      SITE_DIR: regby17
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4

@@ -3,13 +3,20 @@
  * (see its docs/protocol.md). The reply intent decides the outcome, never the
  * content: a success may carry empty content, and a failure carries none.
  */
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+
 import {
+  BROKER_CLIENT_NAME,
   HEX_PUBKEY_RE,
   REGBY_CLOCK_SKEW_SECONDS,
   REGBY_CODE_LENGTH,
   REGBY_CODE_TTL_SECONDS,
   REGBY_MAX_CONTENT_CHARS,
+  REGBY_MAX_EVENT_BYTES,
 } from '@/config/regby';
+import { utf8, wipe } from '@/lib/bytes';
+
+import { wrapWithKey } from './nip17';
 
 export type RequestIntent = 'request_regby_code' | 'request_regby_content';
 
@@ -121,11 +128,53 @@ export function normalizeRegbyCode(input: string): string | null {
  *  same class as the broker's `BINARY_RE`. */
 const BINARY_RE = /[\u0000-\u0008\u000E-\u001F\uFFFD]/;
 
+/** JSON bytes of the largest reply carrying `content`, built as the broker's
+ *  `fitsRelays` builds it: `regby_content_delivered` as a NIP-17 wrap. */
+function largestReplyBytes(content: string): number {
+  const key = generateSecretKey();
+  try {
+    const pubkey = getPublicKey(key);
+    const now = Math.floor(Date.now() / 1000);
+    const tags = [['p', pubkey], ['e', pubkey], ['i', DELIVERED_INTENT], [CODE_TAG, '00000000'], ['to', pubkey]];
+    const relayTags = [['expiration', String(now)], ['client', BROKER_CLIENT_NAME]];
+    return utf8(JSON.stringify(wrapWithKey(key, pubkey, { created_at: now, tags, content }, relayTags))).length;
+  } finally {
+    wipe(key);
+  }
+}
+
+/** The most JSON bytes a text may take; found on first use, see `fitsRelays`. */
+let maxTextJsonBytes: number | null = null;
+
+/**
+ * Whether every reply carrying `content` fits the relays, as the broker
+ * decides it. That reply's size depends on nothing but the text's JSON byte
+ * length (keys, ids and stamps are fixed width; NIP-44 pads in steps), so the
+ * threshold is found once by bisection and each check is a comparison, cheap
+ * enough to run as the merchant types. Line breaks, quotes and non-ASCII text
+ * count for the bytes they take.
+ */
+export function fitsRelays(content: string): boolean {
+  if (maxTextJsonBytes === null) {
+    let fits = 0;
+    let fails = REGBY_MAX_EVENT_BYTES;
+    while (fails - fits > 1) {
+      const mid = Math.floor((fits + fails) / 2);
+      if (largestReplyBytes('x'.repeat(mid)) <= REGBY_MAX_EVENT_BYTES) fits = mid;
+      else fails = mid;
+    }
+    // `JSON.stringify` of `fits` ASCII letters adds the two quotes.
+    maxTextJsonBytes = fits + 2;
+  }
+  return utf8(JSON.stringify(content)).length <= maxTextJsonBytes;
+}
+
 /** Throw the reason the broker would drop this content, before sending it.
- *  Empty content is valid: it travels as a raw `""`. */
+ *  Empty content is valid. The request itself is always smaller than the
+ *  reply measured here, so it needs no size check of its own. */
 export function assertMintable(content: string): void {
-  if (content.length > REGBY_MAX_CONTENT_CHARS) throw new RegbyError('too-long');
   if (BINARY_RE.test(content)) throw new RegbyError('binary');
+  if (content.length > REGBY_MAX_CONTENT_CHARS || !fitsRelays(content)) throw new RegbyError('too-long');
 }
 
 /** Plaintext tag carrying the code, the only place it travels: the broker sets
