@@ -2,12 +2,12 @@
  * The ReGBY round-trip over the dedicated DM relays: send a request to the
  * broker and wait for the reply that names it in `e`.
  *
- * Requests go out as NIP-17 gift wraps whenever the signer can seal (NIP-44),
- * and as NIP-04 kind 4s otherwise. The broker answers in the spec it was
- * asked in, so each request listens for its reply in its own spec.
+ * Requests go out in the spec the user picked at login: NIP-17 gift wraps
+ * (sealed with NIP-44) or NIP-04 kind 4s. The broker answers in the spec it
+ * was asked in, so each request listens for its reply in its own spec.
  *
- * One client per signed-in session; it owns the relay sockets and closes
- * them on sign-out.
+ * One client per visit to a role; it owns the relay sockets and closes
+ * them when the user leaves the role.
  */
 import type { Event as NostrEvent, EventTemplate, VerifiedEvent } from 'nostr-tools/pure';
 import type { SubCloser } from 'nostr-tools/abstract-pool';
@@ -25,6 +25,7 @@ import {
   REGBY_REQUEST_TIMEOUT_MS,
   RELAY_CONNECT_TIMEOUT_MS,
 } from '@/config/regby';
+import { delay } from '@/lib/delay';
 import { errorMessage } from '@/lib/errors';
 import type { Cipher, Signer } from '@/services/keys/signer';
 
@@ -49,6 +50,22 @@ import {
   type RequestIntent,
   type TextCheck,
 } from './protocol';
+
+/** The DM spec requests travel in. */
+export type DmSpec = 'nip04' | 'nip17';
+
+/** The signer's cipher for `spec`, or null when it lacks it: NIP-17 seals with NIP-44. */
+export function specCipher(signer: Signer, spec: DmSpec): Cipher | null {
+  return spec === 'nip17' ? signer.nip44 : signer.nip04;
+}
+
+const OTHER_SPEC: Record<DmSpec, DmSpec> = { nip04: 'nip17', nip17: 'nip04' };
+
+/** `preferred` when the signer can speak it, else the other one. A signer
+ *  always has one of the two (see `extensionSigner`). */
+export function usableSpec(signer: Signer, preferred: DmSpec): DmSpec {
+  return specCipher(signer, preferred) === null ? OTHER_SPEC[preferred] : preferred;
+}
 
 /** A code the broker minted, and when it stops working. */
 export interface MintedCode {
@@ -139,7 +156,6 @@ const AUTH_CHALLENGE_POLL_MS = 100;
  *  is used unauthenticated rather than holding the whole request. */
 const AUTH_TIMEOUT_MS = 15_000;
 
-const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const nowSeconds = () => Math.floor(Date.now() / 1000);
 
 function isFailureFor(request: RequestIntent, intent: string): intent is FailureIntent {
@@ -186,6 +202,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 
 export class RegbyClient {
   readonly #signer: Signer;
+  readonly #spec: DmSpec;
   readonly #pool = new SimplePool();
   readonly #onauth: (template: EventTemplate) => Promise<VerifiedEvent>;
   /**
@@ -195,8 +212,9 @@ export class RegbyClient {
    */
   readonly #openedWraps = new Map<string, Promise<ChatMessage | null>>();
 
-  constructor(signer: Signer) {
+  constructor(signer: Signer, spec: DmSpec) {
     this.#signer = signer;
+    this.#spec = spec;
     this.#onauth = (template) => signer.signEvent(template);
   }
 
@@ -275,8 +293,9 @@ export class RegbyClient {
     plaintext: string,
     { tags = [], onNotice }: { tags?: string[][]; onNotice?: (message: BrokerMessage) => void } = {},
   ): Promise<SentRequest> {
-    const { nip04, nip44 } = this.#signer;
-    const relays = await this.#readyRelays(nip44 !== null);
+    const cipher = specCipher(this.#signer, this.#spec);
+    if (cipher === null) throw new RegbyError('signer');
+    const relays = await this.#readyRelays(this.#spec === 'nip17');
     const createdAt = nowSeconds();
     const draft: RequestDraft = {
       createdAt,
@@ -287,11 +306,8 @@ export class RegbyClient {
         ['client', CLIENT_NAME],
       ],
     };
-    // NIP-17 whenever the signer can seal; an extension signer has one or the other.
-    let request: OutgoingRequest;
-    if (nip44) request = await this.#wrapRequest(nip44, draft);
-    else if (nip04) request = await this.#kind4Request(nip04, draft);
-    else throw new RegbyError('signer');
+    const request =
+      this.#spec === 'nip17' ? await this.#wrapRequest(cipher, draft) : await this.#kind4Request(cipher, draft);
 
     const replied = deferred<Reply>();
     let answered = false;
@@ -344,7 +360,7 @@ export class RegbyClient {
     return { reply, createdAt, close };
   }
 
-  /** A NIP-04 kind 4 request: for a signer without NIP-44. Empty content is never encrypted. */
+  /** A NIP-04 kind 4 request. Empty content is never encrypted. */
   async #kind4Request(nip04: Cipher, draft: RequestDraft): Promise<OutgoingRequest> {
     const peer = REGBY_MIDDLEMAN_PUBKEY;
     const { plaintext } = draft;

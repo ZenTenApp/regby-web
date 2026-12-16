@@ -10,14 +10,20 @@ Mobile-friendly web client for [ReGBY](../regby-middleware/docs/protocol.md).
   broker involved) or type the code (redeemed through the broker); the
   merchant's text is shown exactly as written, with a Copy button.
 
-Login, after picking a role: a throwaway key for this tab, a NIP-07 signer
-extension, or a passphrase-protected Ed25519 OpenSSH key (pasted or from
-file). The SSH key uses the same derivation as `chat` and `usdt-pay`; its
-passphrase is the only string asked for and only decrypts the key. The npub
-you log in as is always the zero card: Card `0000` (as in zentenpay) of
-wallet `0000` (`meltify -s 0000`), with no way to type other labels. chat and
-usdt-pay show that npub for the key only with `0000` as both labels; without
-labels they show the key's own npub, a different one.
+Login has no form. With a NIP-07 signer extension installed, the page asks
+it for the key on load; declined, skipped ("Use a demo key instead") or with
+no extension, the page uses a throwaway demo key for this tab. The user then
+picks NIP-17 (default) or NIP-04 and a role. The key lasts as long as the
+page: Back to the role choice does not ask the extension again.
+
+The login with a passphrase-protected Ed25519 OpenSSH key (`SshKeyScreen`)
+stays in the code but is not offered on the login screen. The SSH key uses
+the same derivation as `chat` and `usdt-pay`; its passphrase is the only
+string asked for and only decrypts the key. The npub it logs in as is always
+the zero card: Card `0000` (as in zentenpay) of wallet `0000`
+(`meltify -s 0000`), with no way to type other labels. chat and usdt-pay
+show that npub for the key only with `0000` as both labels; without labels
+they show the key's own npub, a different one.
 
 ## Run
 

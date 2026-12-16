@@ -1,35 +1,28 @@
 /**
- * Screen flow and the signed-in session. One signer and one relay client per
- * session; leaving the post-login screens signs out and drops both.
+ * Screen flow. One identity for the whole page (see `useLogin`), and one
+ * relay client per visit to a role: leaving the role's first screen closes
+ * the client but keeps the identity, so the extension is not asked again.
  *
- *   login ─┬─ ssh ─┐
- *          └───────┴─ merchant-compose ─ merchant-code
- *                  └─ customer-redeem ─ customer-content
+ *   login ─┬─ merchant-compose ─ merchant-code
+ *          └─ customer-redeem ─ customer-content
  */
 import { useCallback, useState } from 'react';
 
 import type { Role } from '@/components/roles';
-import type { Signer } from '@/services/keys/signer';
-import { RegbyClient, type MintedCode } from '@/services/regby/client';
+import { readySigner, useLogin } from '@/lib/use-login';
+import { RegbyClient, usableSpec, type DmSpec, type MintedCode } from '@/services/regby/client';
 import { CustomerContentScreen } from '@/screens/CustomerContentScreen';
 import { CustomerRedeemScreen } from '@/screens/CustomerRedeemScreen';
 import { LoginScreen } from '@/screens/LoginScreen';
 import { MerchantCodeScreen } from '@/screens/MerchantCodeScreen';
 import { MerchantComposeScreen } from '@/screens/MerchantComposeScreen';
-import { SshKeyScreen } from '@/screens/SshKeyScreen';
 
 type Screen =
   | { kind: 'login' }
-  | { kind: 'ssh' }
   | { kind: 'merchant-compose' }
   | { kind: 'merchant-code'; minted: MintedCode; content: string }
   | { kind: 'customer-redeem' }
   | { kind: 'customer-content'; content: string; code: string; from: string };
-
-interface Session {
-  signer: Signer;
-  client: RegbyClient;
-}
 
 const HOME: Record<Role, Screen> = {
   merchant: { kind: 'merchant-compose' },
@@ -37,60 +30,64 @@ const HOME: Record<Role, Screen> = {
 };
 
 export function App() {
-  const [role, setRole] = useState<Role>('merchant');
+  const { login, skipExtension } = useLogin();
   const [screen, setScreen] = useState<Screen>({ kind: 'login' });
-  const [session, setSession] = useState<Session | null>(null);
+  // The picked spec; `spec` below falls back when the signer lacks it.
+  const [preferredSpec, setPreferredSpec] = useState<DmSpec>('nip17');
+  const [client, setClient] = useState<RegbyClient | null>(null);
   const [draft, setDraft] = useState('');
   // Whether the code screen also shows the text as a QR; a merchant preference,
-  // so it survives sign-out unlike the draft.
+  // so it survives leaving the role unlike the draft.
   const [showQr, setShowQr] = useState(true);
 
-  const signIn = useCallback(
-    (signer: Signer) => {
-      setSession({ signer, client: new RegbyClient(signer) });
+  const signer = readySigner(login);
+  const spec = signer === null ? preferredSpec : usableSpec(signer, preferredSpec);
+
+  const enter = useCallback(
+    (role: Role) => {
+      if (signer === null) return;
+      setClient(new RegbyClient(signer, spec));
       setScreen(HOME[role]);
     },
-    [role],
+    [signer, spec],
   );
 
-  const signOut = useCallback(() => {
-    session?.client.close();
-    session?.signer.dispose();
-    setSession(null);
+  const leave = useCallback(() => {
+    client?.close();
+    setClient(null);
     setDraft('');
     setScreen({ kind: 'login' });
-  }, [session]);
+  }, [client]);
 
   const mint = useCallback(
     async (content: string) => {
-      if (!session) return;
-      const minted = await session.client.mint(content);
+      if (!client) return;
+      const minted = await client.mint(content);
       setScreen({ kind: 'merchant-code', minted, content });
     },
-    [session],
+    [client],
   );
 
   const redeem = useCallback(
     async (code: string) => {
-      if (!session) return;
-      const { content, from } = await session.client.redeem(code);
+      if (!client) return;
+      const { content, from } = await client.redeem(code);
       setScreen({ kind: 'customer-content', content, code, from });
     },
-    [session],
+    [client],
   );
 
   switch (screen.kind) {
     case 'login':
       return (
         <LoginScreen
-          role={role}
-          onRole={setRole}
-          onSigner={signIn}
-          onSsh={() => setScreen({ kind: 'ssh' })}
+          login={login}
+          spec={spec}
+          onSpec={setPreferredSpec}
+          onRole={enter}
+          onSkipExtension={skipExtension}
         />
       );
-    case 'ssh':
-      return <SshKeyScreen role={role} onBack={() => setScreen({ kind: 'login' })} onSigner={signIn} />;
     case 'merchant-compose':
       return (
         <MerchantComposeScreen
@@ -99,7 +96,7 @@ export function App() {
           showQr={showQr}
           onShowQr={setShowQr}
           onGenerate={mint}
-          onBack={signOut}
+          onBack={leave}
         />
       );
     case 'merchant-code':
@@ -120,7 +117,7 @@ export function App() {
         />
       );
     case 'customer-redeem':
-      return <CustomerRedeemScreen onRedeem={redeem} onBack={signOut} />;
+      return <CustomerRedeemScreen onRedeem={redeem} onBack={leave} />;
     case 'customer-content':
       return (
         <CustomerContentScreen

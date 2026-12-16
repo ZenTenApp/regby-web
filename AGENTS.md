@@ -17,7 +17,12 @@ directly, or types the code and gets the text back through the broker.
   content is `""`, and the minted code is read from the reply's tag.
 - Every published event carries `["client", "regby-web"]` (DM relays reject
   writes without one) and a NIP-40 `expiration` within 72 h.
-- The SSH login must use the same derivation as `chat` and `usdt-pay`
+- Login is automatic: a NIP-07 extension's key if installed and approved,
+  else a demo key. Ask the extension once per page load; Back to the role
+  choice keeps the identity. The user's DM spec pick (NIP-17 default) only
+  falls back when the signer lacks its cipher.
+- The SSH login stays in code but is not offered on the login screen. It
+  must use the same derivation as `chat` and `usdt-pay`
   (Ed25519 seed -> BIP39 entropy -> NIP-06 `m/44'/1237'/0'/0/0`, pinned by
   chat's vectors), always as the zero card: `0000` as both labels, never
   typed (the passphrase only decrypts the key). The wallet label first

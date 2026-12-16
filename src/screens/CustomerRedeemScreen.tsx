@@ -5,7 +5,7 @@
  * text itself, which a phone's own camera reads. A failed redeem fills the
  * frame instead: the reason's icon and title on top, the icon large where the
  * text would be, what to do below. Back from there clears the failure, like
- * Back from the text; only Back from the empty frame signs out.
+ * Back from the text; only Back from the empty frame returns to the role choice.
  */
 import { Clock, Lock, Search, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';

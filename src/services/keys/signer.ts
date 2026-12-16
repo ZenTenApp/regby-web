@@ -10,6 +10,7 @@ import { decrypt as nip04Decrypt, encrypt as nip04Encrypt } from 'nostr-tools/ni
 import { decrypt as nip44Decrypt, encrypt as nip44Encrypt, getConversationKey } from 'nostr-tools/nip44';
 
 import { wipe } from '@/lib/bytes';
+import { delay } from '@/lib/delay';
 
 /** One encryption scheme between this key and a peer. */
 export interface Cipher {
@@ -56,6 +57,27 @@ export function generatedSigner(): Signer {
 
 export class ExtensionError extends Error {
   override readonly name = 'ExtensionError';
+}
+
+/** How long past page load to keep looking: each extension injects
+ *  `window.nostr` from its own content script, on its own schedule. */
+const EXTENSION_GRACE_MS = 300;
+const EXTENSION_POLL_MS = 50;
+/** Login waits on detection, so a page load stalled on a slow resource
+ *  must not keep the role buttons disabled. */
+const LOAD_WAIT_MAX_MS = 2_000;
+
+/** Whether a NIP-07 extension is installed. A single check at startup can run
+ *  before the extension injects, which would put its user on a demo key. */
+export async function detectExtension(): Promise<boolean> {
+  if (window.nostr !== undefined) return true;
+  if (document.readyState !== 'complete') {
+    const loaded = new Promise((resolve) => window.addEventListener('load', resolve, { once: true }));
+    await Promise.race([loaded, delay(LOAD_WAIT_MAX_MS)]);
+  }
+  const deadline = Date.now() + EXTENSION_GRACE_MS;
+  while (window.nostr === undefined && Date.now() < deadline) await delay(EXTENSION_POLL_MS);
+  return window.nostr !== undefined;
 }
 
 /**

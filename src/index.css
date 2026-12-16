@@ -22,8 +22,6 @@
   --disabled-bg: #e3e5ea;
   --disabled-text: var(--faint);
   --toggle-track: #eceef3;
-  /* Unpicked option on the login role toggle. */
-  --toggle-idle: #4a515f;
   /* Background of the merchant's output switches. */
   --panel: #f3f3f3;
   --danger: #d93a3a;
@@ -33,8 +31,9 @@
 
   --merchant: #0f5a88;
   --customer: #0f8888;
-  /* Overridden per role on `.card`, so every control follows the role colour. */
-  --accent: #3b4250;
+  /* Overridden per role on `.card`, so every control follows the role colour.
+     The login card has no role yet and keeps this neutral one. */
+  --accent: #4a515f;
 
   /* One colour per code pair, shared by the merchant display and customer input. */
   --code-1: #e04b47;
@@ -73,8 +72,6 @@
   /* Every size here is the Figma's (560 px card) times 0.75, for a 420 px card.
      Width of the button column: the Figma's 392 px. */
   --column: 294px;
-  /* Between the login buttons (Figma 16). */
-  --login-gap: 12px;
   --shadow: 0 1px 2px rgb(16 24 40 / 4%), 0 4px 16px rgb(16 24 40 / 6%);
 
   font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -274,9 +271,9 @@ textarea {
   object-fit: contain;
 }
 
-/* Its bottom margin is the Figma's gap down to the role toggle. */
+/* Its bottom margin is the Figma's gap down to the spec toggle. */
 .tagline {
-  margin: 0 0 48px;
+  margin: 0 0 16px;
   text-align: center;
   font-size: var(--text-xs);
 }
@@ -292,10 +289,10 @@ textarea {
   margin: 0 auto;
 }
 
-/* Segmented toggle: a grey track with one role-coloured thumb that slides
-   under the picked option. `--count` and `--thumb` come from the markup, so
-   the geometry follows ROLE_ORDER instead of being written per role. */
-.role-row {
+/* Segmented toggle (`Segmented`): a grey track with a grey thumb that
+   slides under the picked option. `--count` and `--thumb` come from the
+   markup, so the geometry follows the option list. */
+.segmented {
   /* Figma: 392x80 track, 180x60 options 12 px apart, scaled to the column. */
   --pad: 8px;
   --gap: 10px;
@@ -305,15 +302,14 @@ textarea {
   gap: var(--gap);
   width: 100%;
   max-width: var(--column);
-  /* Figma: 67 px down to the first login button. */
-  margin: 0 auto 50px;
+  margin: 0 auto;
   padding: var(--pad);
   /* Design call: as soft as the buttons, sharper than concentric with the thumb. */
   border-radius: var(--radius-md);
   background: var(--toggle-track);
 }
 
-.role-row::before {
+.segmented::before {
   content: '';
   position: absolute;
   top: var(--pad);
@@ -321,14 +317,12 @@ textarea {
   left: var(--pad);
   width: calc((100% - 2 * var(--pad) - (var(--count) - 1) * var(--gap)) / var(--count));
   border-radius: var(--radius-sm);
-  background: var(--accent);
+  background: var(--muted);
   transform: translateX(calc(var(--thumb) * (100% + var(--gap))));
-  transition:
-    transform 0.2s ease,
-    background 0.2s ease;
+  transition: transform 0.2s ease;
 }
 
-.role-button {
+.segment {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -338,37 +332,82 @@ textarea {
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--toggle-idle);
+  color: var(--muted);
   font-size: var(--text-md);
+  font-weight: 700;
   cursor: pointer;
   transition: color 0.2s ease;
 }
 
-/* Figma draws the role icons larger than inline text icons. */
-.role-button svg {
-  width: 1.4em;
-  height: 1.4em;
-  flex-shrink: 0;
-}
-
-.role-button:hover:not([aria-checked='true']) {
+.segment:hover:not([aria-checked='true'], :disabled) {
   color: var(--text);
 }
 
-.role-button[aria-checked='true'] {
+.segment[aria-checked='true'] {
   color: var(--on-accent);
 }
 
-.role-button:focus-visible {
+/* A spec the signer cannot speak. */
+.segment:disabled {
+  color: var(--disabled-text);
+  cursor: not-allowed;
+}
+
+.segment:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .role-row::before,
-  .role-button {
+  .segmented::before,
+  .segment {
     transition: none;
   }
+}
+
+/* One line under the spec toggle. Figma: 13 px below the track. */
+.segmented-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 9px 0 0;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.segmented-hint svg {
+  flex-shrink: 0;
+}
+
+/* "Select DEMO mode", or who is signed in. Figma: 62 px under the hint and
+   41 px over the first role button, giving way first on a short card. */
+.login-heading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: clamp(12px, 8cqh, 41px) 0 clamp(10px, 5.3cqh, 27px);
+  color: var(--muted);
+  font-size: var(--text-md);
+  text-align: center;
+}
+
+/* A text-only way out under the role buttons (skipping the signer's prompt). */
+.link-button {
+  align-self: center;
+  margin-top: 10px;
+  padding: 4px 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: var(--text-xs);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.link-button:hover {
+  color: var(--text);
 }
 
 .btn {
@@ -400,8 +439,16 @@ textarea {
   cursor: not-allowed;
 }
 
-.stack-lg {
-  gap: var(--login-gap);
+/* Figma: 21 px labels, between the md and lg steps of the type scale. */
+.role-pick {
+  font-size: 16px;
+}
+
+/* The Figma draws the role glyphs larger than inline text icons. */
+.role-pick svg {
+  width: 1.3em;
+  height: 1.3em;
+  flex-shrink: 0;
 }
 
 /* The second of two alternatives (SSH key: Upload under Paste): framed white
@@ -823,6 +870,13 @@ textarea {
   gap: clamp(20px, 8cqw, 32px);
   margin: clamp(0px, 2cqh, 8px) 0 clamp(0px, 2.5cqh, 10px);
   font-size: var(--text-md);
+}
+
+/* Login's "or" between the role buttons. Figma: 67 px between them, the
+   word smaller than the SSH key screen's. */
+.role-pick + .divider {
+  margin: clamp(0px, 1.3cqh, 7px) 0 clamp(0px, 1.6cqh, 8px);
+  font-size: var(--text-sm);
 }
 
 /* Sizes shared by the code and the status row above it, which the Figma
