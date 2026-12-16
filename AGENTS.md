@@ -23,5 +23,7 @@ directly, or types the code and gets the text back through the broker.
   typed (the passphrase only decrypts the key). The wallet label first
   replaces the seed with meltify's `-s` derivation,
   `SHA256(SHA256(name) || seed)`, as chat's subaccount does, then the card
-  label is the BIP39 passphrase over those words, as zentenpay's Cards.
+  label is the BIP39 passphrase over those words, as zentenpay's Cards. So
+  chat and usdt-pay show the same npub for a key only with `0000` as both
+  labels; their unlabelled default is a different npub.
 - Secrets (PEM, passphrase, secret key) never enter React state.

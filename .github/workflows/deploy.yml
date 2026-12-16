@@ -6,15 +6,12 @@ name: Release ReGBY Web
 # dry run decides (and computes the version); only when a release is due do the
 # build + deploy steps run. semantic-release then bumps package.json, writes
 # CHANGELOG.md, commits both back to main (with `[skip ci]`), tags `vX.Y.Z`, and
-# publishes a GitHub Release with the bundle tarball attached. The live site at
-# https://regby.nostr.box/ is updated over SFTP before the release is published,
-# so a release tag never points at something that failed to deploy.
+# publishes a GitHub Release with the bundle tarball attached.
 #
-# The same bundle is also served by GitHub Pages at https://demo.regby.org/
-# (repo Settings > Pages: source "GitHub Actions", custom domain
-# demo.regby.org). The pages job deploys it after the release is published, so
-# that mirror does not share the guarantee above: a failed Pages deploy leaves a
-# tag demo.regby.org lacks.
+# The one production site is GitHub Pages at https://demo.regby.org/ (repo
+# Settings > Pages: source "GitHub Actions", custom domain demo.regby.org). The
+# pages job deploys it after the release is published, so a failed Pages
+# deploy leaves a tag the site lacks: re-run that job.
 #
 # One release job on purpose: semantic-release core verifies branch push access even
 # in `--dry-run`, so the token needs `contents: write` just to compute the next
@@ -32,8 +29,8 @@ jobs:
     # A newer push supersedes an in-flight release. Without cancel-in-progress,
     # pushing again mid-build leaves the older run's checkout behind remote main,
     # and semantic-release aborts with "branch is behind" and publishes nothing.
-    # It also stops an older bundle from landing on the server after a newer
-    # one. Set on this job, not the workflow, so a push that releases nothing
+    # It also stops an older bundle from going out after a newer one. Set on
+    # this job, not the workflow, so a push that releases nothing
     # cannot cancel the pages or notify job of a release already published.
     concurrency:
       group: release-${{ github.ref }}
@@ -51,14 +48,14 @@ jobs:
       version: ${{ steps.dry.outputs.new_release_version }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Full history + tags for commit-analyzer; the token persists so the
           # git plugin can push the release commit + tag.
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
@@ -103,25 +100,12 @@ jobs:
         if: steps.dry.outputs.new_release_published == 'true'
         run: npm run build
 
-      # Upload and live check, shared with deploy-staging.yml; the script holds
-      # the host key checks and the two-pass upload. It removes the key on exit.
-      - name: Deploy to regby.nostr.box
-        if: steps.dry.outputs.new_release_published == 'true'
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          SITE_URL: https://regby.nostr.box/
-        run: scripts/deploy-sftp.sh
-
-      # The bundle the pages job publishes to demo.regby.org. Both sites serve
-      # from `/`, so this is the same dist/, not a second build. Dotfiles are
-      # left out, which only drops .htaccess, a cPanel file Pages ignores anyway.
+      # The bundle the pages job publishes to demo.regby.org: the same dist/ as
+      # the tarball below, not a second build. Dotfiles are left out, which only
+      # drops .htaccess, an Apache file Pages ignores anyway.
       - name: Upload GitHub Pages artifact
         if: steps.dry.outputs.new_release_published == 'true'
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: dist
 
@@ -164,7 +148,7 @@ jobs:
       url: https://demo.regby.org/
     steps:
       - name: Deploy to demo.regby.org
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
   # Separate job with no token permissions and no deploy key, so the
   # third-party action only ever sees the Matrix token. `needs` means it runs
@@ -184,7 +168,7 @@ jobs:
           message: |
             **ReGBY Web v${{ needs.release.outputs.version }} (build #${{ github.run_number }}) - Release**
 
-            Web app: [https://regby.nostr.box/](https://regby.nostr.box/)
+            Web app: [https://demo.regby.org/](https://demo.regby.org/)
             GitHub Release: [v${{ needs.release.outputs.version }}](https://github.com/${{ github.repository }}/releases/tag/v${{ needs.release.outputs.version }})
 
             Version: `${{ needs.release.outputs.version }}` | Build: `${{ github.run_number }}` | Platform: `web`

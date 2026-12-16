@@ -45,6 +45,13 @@ export default defineConfig(({ command, mode }) => {
       environment: 'node',
       include: ['src/**/*.test.ts'],
       env: loadEnv('production', process.cwd(), 'VITE_'),
+      // Only `npm run test:coverage` (checks.yml) collects it. lcov feeds
+      // scripts/coverage-summary.sh, which renders the PR comment.
+      coverage: {
+        provider: 'v8',
+        include: ['src/**'],
+        reporter: ['text-summary', 'lcovonly'],
+      },
     },
   };
 });
