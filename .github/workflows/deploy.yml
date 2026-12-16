@@ -150,29 +150,69 @@ jobs:
       - name: Deploy to demo.regby.org
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-  # Separate job with no token permissions and no deploy key, so the
-  # third-party action only ever sees the Matrix token. `needs` means it runs
-  # only after the release job succeeded, so it never claims a failed release.
+  # Separate job with no token permissions and no deploy key, so the step only
+  # ever holds the Matrix token. It waits for the pages job too, so the message
+  # never links a site that does not serve the release yet.
   notify:
-    needs: release
+    needs: [release, pages]
     if: needs.release.outputs.published == 'true'
     runs-on: ubuntu-latest
     permissions: {}
     steps:
+      # A direct client-server API call, as zentenpay's, rather than the
+      # Docker-based s3krit/matrix-message-action, which builds a third-party
+      # image at job start and hands it the room's access token. zentenpay
+      # dropped it after that image vanished mid-run.
       - name: Send Matrix notification
-        uses: s3krit/matrix-message-action@70ad3fb812ee0e45ff8999d6af11cafad11a6ecf # v0.0.3
-        with:
-          room_id: '!iwdKjDhZbfmbPcQDyI:ft.hn'
-          access_token: ${{ secrets.MATRIX_ACCESS_TOKEN }}
-          server: 'matrix.ft.hn'
-          message: |
-            **ReGBY Web v${{ needs.release.outputs.version }} (build #${{ github.run_number }}) - Release**
+        env:
+          MATRIX_SERVER: matrix.ft.hn
+          MATRIX_ROOM_ID: '!iwdKjDhZbfmbPcQDyI:ft.hn'
+          MATRIX_ACCESS_TOKEN: ${{ secrets.MATRIX_ACCESS_TOKEN }}
+          VERSION: ${{ needs.release.outputs.version }}
+          BUILD: ${{ github.run_number }}
+          SITE_URL: https://demo.regby.org/
+        # Every value arrives as an env var and none is interpolated into the
+        # script text: `${{ }}` is substituted before bash parses the line, so a
+        # value containing a quote would otherwise be executed rather than sent.
+        # No `set -x` either: the Authorization header carries the token.
+        run: |
+          set -euo pipefail
 
-            Web app: [https://demo.regby.org/](https://demo.regby.org/)
-            GitHub Release: [v${{ needs.release.outputs.version }}](https://github.com/${{ github.repository }}/releases/tag/v${{ needs.release.outputs.version }})
+          release_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${VERSION}"
+          run_url="https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
 
-            Version: `${{ needs.release.outputs.version }}` | Build: `${{ github.run_number }}` | Platform: `web`
+          body=$(printf '%s\n' \
+            "ReGBY Web v${VERSION} (build #${BUILD}) - Release" \
+            "" \
+            "Web app: ${SITE_URL}" \
+            "GitHub Release: ${release_url}" \
+            "" \
+            "Version: ${VERSION} | Build: ${BUILD} | Platform: web" \
+            "" \
+            "Build: ${run_url}" \
+            "Commit: ${GITHUB_SHA}")
 
-            [View Build](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          html=$(printf '%s' \
+            "<p><strong>ReGBY Web v${VERSION} (build #${BUILD}) - Release</strong></p>" \
+            "<p>Web app: <a href=\"${SITE_URL}\">${SITE_URL}</a><br/>" \
+            "GitHub Release: <a href=\"${release_url}\">v${VERSION}</a></p>" \
+            "<p>Version: <code>${VERSION}</code> | Build: <code>${BUILD}</code> | Platform: <code>web</code></p>" \
+            "<p><a href=\"${run_url}\">View Build</a></p>" \
+            "<p>Commit: <code>${GITHUB_SHA}</code></p>")
 
-            Commit: `${{ github.sha }}`
+          payload=$(jq -nc --arg body "$body" --arg html "$html" \
+            '{msgtype: "m.text", body: $body, format: "org.matrix.custom.html", formatted_body: $html}')
+
+          # Room ids contain `!` and `:`, both reserved in a path segment.
+          room=$(jq -rn --arg id "$MATRIX_ROOM_ID" '$id | @uri')
+
+          # The transaction id makes the send idempotent: a re-run of this
+          # attempt replays the same id and the homeserver returns the original
+          # event instead of posting the release twice.
+          txn="gh-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+
+          curl -sS --fail-with-body -X PUT \
+            "https://${MATRIX_SERVER}/_matrix/client/v3/rooms/${room}/send/m.room.message/${txn}" \
+            -H "Authorization: Bearer ${MATRIX_ACCESS_TOKEN}" \
+            -H 'Content-Type: application/json' \
+            --data-raw "$payload" > /dev/null
