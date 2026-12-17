@@ -14,7 +14,7 @@ interface SegmentedProps<T extends string> {
   options: Record<T, LabelledIcon>;
   value: T;
   onChange: (value: T) => void;
-  /** Options shown but not pickable, such as a spec the signer lacks. */
+  /** Options shown but not pickable, such as an envelope the signer lacks. */
   isDisabled?: (value: T) => boolean;
 }
 

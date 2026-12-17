@@ -1,8 +1,9 @@
 /**
  * First screen. The identity settles on its own (see `useLogin`): the user
- * picks the DM spec, then a role, which opens that role's first screen. The
+ * picks the DM envelope, then a role, which opens that role's first screen. The
  * SSH login (`SshKeyScreen`) is kept in code but not offered here.
  */
+import type { Envelope } from '@regby/sdk/client';
 import { Gift, Info, Lock } from 'lucide-react';
 import { Fragment } from 'react';
 
@@ -14,14 +15,14 @@ import { ICON_SIZE, type LabelledIcon } from '@/components/icon';
 import { ROLES, ROLE_ORDER, type Role } from '@/components/roles';
 import { shortNpub } from '@/lib/npub';
 import { readySigner, type LoginState } from '@/lib/use-login';
-import { specCipher, type DmSpec } from '@/services/regby/client';
+import { envelopeCipher } from '@/services/regby/client';
 
-const SPECS: Record<DmSpec, LabelledIcon> = {
+const ENVELOPES: Record<Envelope, LabelledIcon> = {
   nip04: { label: 'NIP-04', Icon: Lock },
   nip17: { label: 'NIP-17', Icon: Gift },
 };
 
-const SPEC_ORDER: readonly DmSpec[] = ['nip04', 'nip17'];
+const ENVELOPE_ORDER: readonly Envelope[] = ['nip04', 'nip17'];
 
 function heading(login: LoginState): string {
   switch (login.status) {
@@ -36,14 +37,14 @@ function heading(login: LoginState): string {
 
 interface LoginScreenProps {
   login: LoginState;
-  /** The spec requests will travel in: the picked one, unless the signer lacks it. */
-  spec: DmSpec;
-  onSpec: (spec: DmSpec) => void;
+  /** The envelope requests will travel in: the picked one, unless the signer lacks it. */
+  envelope: Envelope;
+  onEnvelope: (envelope: Envelope) => void;
   onRole: (role: Role) => void;
   onSkipExtension: () => void;
 }
 
-export function LoginScreen({ login, spec, onSpec, onRole, onSkipExtension }: LoginScreenProps) {
+export function LoginScreen({ login, envelope, onEnvelope, onRole, onSkipExtension }: LoginScreenProps) {
   const signer = readySigner(login);
 
   return (
@@ -55,11 +56,11 @@ export function LoginScreen({ login, spec, onSpec, onRole, onSkipExtension }: Lo
 
       <Segmented
         ariaLabel="Encryption"
-        order={SPEC_ORDER}
-        options={SPECS}
-        value={spec}
-        onChange={onSpec}
-        isDisabled={(option) => signer !== null && specCipher(signer, option) === null}
+        order={ENVELOPE_ORDER}
+        options={ENVELOPES}
+        value={envelope}
+        onChange={onEnvelope}
+        isDisabled={(option) => signer !== null && envelopeCipher(signer, option) === null}
       />
       <p className="segmented-hint">
         <Info size={ICON_SIZE} />

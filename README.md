@@ -40,9 +40,20 @@ npm run dev:lan          # https on the LAN, so Paste works on a phone
 | `npm run build` | typecheck and build to `dist/` (static, host anywhere over https) |
 | `npm run build:staging` | the same against the staging broker, served from `/regby-staging/` |
 | `npm run typecheck` | `tsc -b` |
-| `npm test` | protocol helpers and SSH-to-npub parity vectors |
+| `npm test` | envelope fallback, relay choice and SSH-to-npub parity vectors |
 | `npm run test:coverage` | the same, with coverage to `coverage/` (pull requests show it as a comment) |
 | `npm run hooks:install` | install the pinned gitleaks and enable `.githooks/pre-commit` |
+| `npm run vendor:sdk` | rebuild `../regby-sdk` and repack `vendor/*.tgz` (see below) |
+
+## ReGBY SDK
+
+The protocol, the relay round trip and the React hooks come from
+[`@regby/sdk` and `@regby/react`](../regby-sdk). Until they are on npm they
+install from the tarballs in `vendor/`, the files npm would serve, so CI and
+the deploys need no checkout of the SDK. After a change in `../regby-sdk`
+(or another checkout, `REGBY_SDK_DIR=...`), `npm run vendor:sdk` rebuilds and
+repacks both and refreshes `package-lock.json`. Once published, swap the
+`file:vendor/...` entries for versions and delete `vendor/`.
 
 ## Deploy
 
@@ -73,8 +84,8 @@ lacks on every deploy), `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`
 
 | path | role |
 | --- | --- |
-| `src/config/regby.ts` | Broker pubkey, DM relays, wire limits |
-| `src/services/regby/` | Intents, failure texts, the relay round-trip |
-| `src/services/keys/` | Signers (generated, NIP-07, SSH), NIP-06 derivation |
+| `src/config/regby.ts` | Broker pubkey, its clock skew, DM relays |
+| `src/services/regby/` | The SDK client wired to that config, the envelope fallback, failure texts |
+| `src/services/keys/` | NIP-07 extension, SSH login, NIP-06 derivation |
 | `src/services/ssh/`, `src/services/worker/` | OpenSSH parsing and the bcrypt key worker, ported from `chat` |
 | `src/screens/` | One file per screen; `src/App.tsx` holds the flow |

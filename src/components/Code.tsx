@@ -3,20 +3,22 @@
  * inputs for the customer. Both share the grouping and colours so the digits
  * a customer types sit under the same bars they read off the merchant screen.
  */
+import { CODE_LENGTH } from '@regby/sdk';
 import { Clipboard } from 'lucide-react';
 import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type KeyboardEvent } from 'react';
 
-import { REGBY_CODE_GROUP, REGBY_CODE_LENGTH } from '@/config/regby';
 import { CLIPBOARD_BLOCKED_TEXT, readClipboard } from '@/lib/clipboard';
 
 import { ICON_SIZE } from './icon';
 
-const GROUP_COUNT = REGBY_CODE_LENGTH / REGBY_CODE_GROUP;
+/** Digits per coloured pair. */
+const CODE_GROUP = 2;
+const GROUP_COUNT = CODE_LENGTH / CODE_GROUP;
 const GROUPS = Array.from({ length: GROUP_COUNT }, (_, i) => i);
 const barColor = (group: number) => ({ '--bar': `var(--code-${group + 1})` }) as CSSProperties;
 
 const groupOf = (value: string, group: number) =>
-  value.slice(group * REGBY_CODE_GROUP, (group + 1) * REGBY_CODE_GROUP);
+  value.slice(group * CODE_GROUP, (group + 1) * CODE_GROUP);
 
 /** Whether a key or paste belongs to some other field rather than the code. */
 const isEditable = (target: EventTarget | null) =>
@@ -25,7 +27,7 @@ const isEditable = (target: EventTarget | null) =>
 /** Clipboard text as code digits, or null if it is not purely digits. */
 const pastedDigits = (text: string) => {
   const digits = text.replace(/\s+/g, '');
-  return /^\d+$/.test(digits) ? digits.slice(0, REGBY_CODE_LENGTH) : null;
+  return /^\d+$/.test(digits) ? digits.slice(0, CODE_LENGTH) : null;
 };
 
 /** Read-only code; an empty `code` (expired, or none to show) draws placeholders. */
@@ -71,7 +73,7 @@ export function CodeInput({ value, onChange, disabled }: CodeInputProps) {
    *  full code is left unfocused: it redeems at once and drops the keyboard. */
   const fill = (next: string) => {
     onChangeRef.current(next);
-    if (next.length < REGBY_CODE_LENGTH) focus(Math.floor(next.length / REGBY_CODE_GROUP));
+    if (next.length < CODE_LENGTH) focus(Math.floor(next.length / CODE_GROUP));
   };
 
   useEffect(() => {
@@ -81,7 +83,7 @@ export function CodeInput({ value, onChange, disabled }: CodeInputProps) {
       const current = valueRef.current;
       let next: string;
       if (/^\d$/.test(event.key)) {
-        if (current.length >= REGBY_CODE_LENGTH) return;
+        if (current.length >= CODE_LENGTH) return;
         next = current + event.key;
       } else if (event.key === 'Backspace') {
         next = current.slice(0, -1);
@@ -108,12 +110,12 @@ export function CodeInput({ value, onChange, disabled }: CodeInputProps) {
   }, [disabled]);
 
   const setGroup = (group: number, raw: string) => {
-    const digits = raw.replace(/\D/g, '').slice(0, REGBY_CODE_GROUP);
+    const digits = raw.replace(/\D/g, '').slice(0, CODE_GROUP);
     // Rebuild from the groups so editing a middle box never shifts the rest.
     const groups = GROUPS.map((g) => (g === group ? digits : groupOf(value, g)));
-    const next = groups.join('').slice(0, REGBY_CODE_LENGTH);
+    const next = groups.join('').slice(0, CODE_LENGTH);
     onChange(next);
-    if (digits.length === REGBY_CODE_GROUP && group < GROUP_COUNT - 1) focus(group + 1);
+    if (digits.length === CODE_GROUP && group < GROUP_COUNT - 1) focus(group + 1);
   };
 
   const onKeyDown = (group: number, event: KeyboardEvent<HTMLInputElement>) => {
@@ -153,11 +155,11 @@ export function CodeInput({ value, onChange, disabled }: CodeInputProps) {
               onPaste={onPaste}
               inputMode="numeric"
               autoComplete="one-time-code"
-              maxLength={REGBY_CODE_GROUP}
+              maxLength={CODE_GROUP}
               // A blank placeholder only enables `:placeholder-shown`, which draws the empty-pair dashes.
               placeholder=" "
               disabled={disabled}
-              aria-label={`Code digits ${group * REGBY_CODE_GROUP + 1} to ${(group + 1) * REGBY_CODE_GROUP}`}
+              aria-label={`Code digits ${group * CODE_GROUP + 1} to ${(group + 1) * CODE_GROUP}`}
             />
           </div>
         ))}

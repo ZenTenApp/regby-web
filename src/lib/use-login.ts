@@ -4,12 +4,13 @@
  * otherwise. It lasts as long as the page, so going Back to the role choice
  * never asks the extension again.
  */
+import { generateLocalSigner, type RegbySigner } from '@regby/sdk/signers';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ExtensionError, detectExtension, extensionSigner, generatedSigner, type Signer } from '@/services/keys/signer';
+import { ExtensionError, detectExtension, extensionSigner } from '@/services/keys/signer';
 
 interface Identity {
-  signer: Signer;
+  signer: RegbySigner;
   source: 'extension' | 'demo';
   /** Why an installed extension was passed over for a demo key. */
   notice: string | null;
@@ -23,14 +24,14 @@ export type LoginState =
   | ({ status: 'ready' } & Identity);
 
 /** The settled identity's signer, or null while login is still settling. */
-export function readySigner(login: LoginState): Signer | null {
+export function readySigner(login: LoginState): RegbySigner | null {
   return login.status === 'ready' ? login.signer : null;
 }
 
 /** An extension's refusal wording varies by extension, so it is not shown. */
 const DECLINED_TEXT = 'Your signer did not log in, so this is a demo key.';
 
-const demo = (notice: string | null): Identity => ({ signer: generatedSigner(), source: 'demo', notice });
+const demo = (notice: string | null): Identity => ({ signer: generateLocalSigner(), source: 'demo', notice });
 
 export function useLogin() {
   const [login, setLogin] = useState<LoginState>({ status: 'detecting' });

@@ -271,7 +271,7 @@ textarea {
   object-fit: contain;
 }
 
-/* Its bottom margin is the Figma's gap down to the spec toggle. */
+/* Its bottom margin is the Figma's gap down to the envelope toggle. */
 .tagline {
   margin: 0 0 16px;
   text-align: center;
@@ -345,7 +345,7 @@ textarea {
   color: var(--on-accent);
 }
 
-/* An option that cannot be picked (a spec the signer lacks). */
+/* An option that cannot be picked (an envelope the signer lacks). */
 .segment:disabled {
   color: var(--disabled-text);
   cursor: not-allowed;
@@ -363,7 +363,7 @@ textarea {
   }
 }
 
-/* One line under the spec toggle. Figma: 13 px below the track. */
+/* One line under the envelope toggle. Figma: 13 px below the track. */
 .segmented-hint {
   display: flex;
   align-items: center;

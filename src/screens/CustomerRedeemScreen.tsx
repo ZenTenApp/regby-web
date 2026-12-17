@@ -7,6 +7,7 @@
  * text would be, what to do below. Back from there clears the failure, like
  * Back from the text; only Back from the empty frame returns to the role choice.
  */
+import { CODE_LENGTH, type RegbyErrorReason } from '@regby/sdk';
 import { Clock, Lock, Search, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
@@ -15,9 +16,7 @@ import { ContentPanel } from '@/components/ContentPanel';
 import { Page, ScreenHeader } from '@/components/Layout';
 import { Spinner } from '@/components/Spinner';
 import { ICON_SIZE } from '@/components/icon';
-import { REGBY_CODE_LENGTH } from '@/config/regby';
-import { useAction } from '@/lib/use-action';
-import { REGBY_ERROR_TEXT, regbyErrorReason, type RegbyErrorReason } from '@/services/regby/protocol';
+import { REGBY_ERROR_TEXT } from '@/services/regby/errors';
 
 interface FailureView {
   Icon: LucideIcon;
@@ -35,35 +34,38 @@ const FAILURE_VIEW: Partial<Record<RegbyErrorReason, FailureView>> = {
 const GENERIC_FAILURE: FailureView = { Icon: TriangleAlert, title: 'Error encountered' };
 
 interface CustomerRedeemScreenProps {
-  onRedeem: (code: string) => Promise<void>;
+  /** A redeem is on its way. */
+  busy: boolean;
+  /** Why the last redeem failed. */
+  error: RegbyErrorReason | null;
+  /** Redeem `code`; resolves whether it worked. */
+  onRedeem: (code: string) => Promise<boolean>;
+  /** Clear the failure, back to the empty frame. */
+  onDismissError: () => void;
   onBack: () => void;
 }
 
-export function CustomerRedeemScreen({ onRedeem, onBack }: CustomerRedeemScreenProps) {
+export function CustomerRedeemScreen({ busy, error, onRedeem, onDismissError, onBack }: CustomerRedeemScreenProps) {
   const [digits, setDigits] = useState('');
-  const redeem = async (code: string) => {
-    // Drop the keyboard so the result is not hidden behind it.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    try {
-      await onRedeem(code);
-    } catch (err) {
-      setDigits('');
-      throw err;
-    }
-  };
-  const { run, busy, error, setError } = useAction(redeem, regbyErrorReason);
   const failure =
     error === null ? null : { ...(FAILURE_VIEW[error] ?? GENERIC_FAILURE), text: REGBY_ERROR_TEXT[error] };
 
+  const redeem = async (code: string) => {
+    // Drop the keyboard so the result is not hidden behind it.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    // A refused code is spent: clear the boxes for the next one.
+    if (!(await onRedeem(code))) setDigits('');
+  };
+
   const onChange = (next: string) => {
     setDigits(next);
-    setError(null);
-    if (next.length === REGBY_CODE_LENGTH) void run(next);
+    if (error !== null) onDismissError();
+    if (next.length === CODE_LENGTH) void redeem(next);
   };
 
   return (
     <Page role="customer">
-      <ScreenHeader role="customer" onBack={error === null ? onBack : () => setError(null)} />
+      <ScreenHeader role="customer" onBack={error === null ? onBack : onDismissError} />
       {/* Progress and failures sit in the frame the text will fill, so the
           code and Paste below keep the content screen's layout. */}
       <ContentPanel

@@ -6,6 +6,12 @@ returned 8-digit code as digits; a customer scans the QR and reads the text
 directly, or types the code and gets the text back through the broker.
 
 ## Rules
+- The protocol is `@regby/sdk` and `@regby/react` (`../regby-sdk`), installed
+  from `vendor/*.tgz` until they are on npm; `npm run vendor:sdk` repacks
+  them. A protocol fix lands in the SDK, never as a local copy here. The
+  app keeps its wording (`services/regby/errors.ts`), the envelope fallback
+  (`services/regby/client.ts`), the relay list (`config/regby.ts`), and the
+  key handling.
 - The broker is untrusted. Never render broker-supplied text except the
   redeemed content, and render that as plain text only (no HTML, no links).
 - The reply intent decides success or failure, never the content: a success
@@ -19,7 +25,7 @@ directly, or types the code and gets the text back through the broker.
   writes without one) and a NIP-40 `expiration` within 72 h.
 - Login is automatic: a NIP-07 extension's key if installed and approved,
   else a demo key. Ask the extension once per page load; Back to the role
-  choice keeps the identity. The user's DM spec pick (NIP-17 default) only
+  choice keeps the identity. The user's envelope pick (NIP-17 default) only
   falls back when the signer lacks its cipher.
 - The SSH login stays in code but is not offered on the login screen. It
   must use the same derivation as `chat` and `usdt-pay`
