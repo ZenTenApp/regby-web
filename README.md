@@ -67,3 +67,9 @@ emptied of anything the build lacks on every deploy), `DEPLOY_SSH_KEY`,
 | `src/services/keys/` | Signers (generated, NIP-07, SSH), NIP-06 derivation |
 | `src/services/ssh/`, `src/services/worker/` | OpenSSH parsing and the bcrypt key worker, ported from `chat` |
 | `src/screens/` | One file per screen; `src/App.tsx` holds the flow |
+
+## License
+
+The code is released under the [MIT License](LICENSE).
+The ReGBY™ name and logo are trademarks of ZenTen and are not covered by the MIT License.
+See [TRADEMARKS.md](TRADEMARKS.md).
