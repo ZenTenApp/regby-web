@@ -7,8 +7,9 @@
 import type { KeyErrorCode } from '@/lib/errors';
 
 export interface KeyWorkerRequestMap {
-  /** Evaluate the module so `estimate` does not time a cold start. */
-  warmup: Record<string, never>;
+  /** Evaluate the module so `estimate` does not time a cold start. No fields:
+   *  `Record<string, never>` would make the request's `id` `never` too. */
+  warmup: Record<never, never>;
   /** Benchmark bcrypt and project the wait for `rounds`. */
   estimate: { rounds: number };
   /** Decrypt an OpenSSH key and derive the Nostr key it roots. A non-empty
