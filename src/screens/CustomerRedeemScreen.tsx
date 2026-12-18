@@ -7,11 +7,11 @@
  * text would be, what to do below. Back from there clears the failure, like
  * Back from the text; only Back from the empty frame returns to the role choice.
  */
-import { CODE_LENGTH, type RegbyErrorReason } from '@regby/sdk';
+import type { RegbyErrorReason } from '@regby/sdk';
 import { Clock, Lock, Search, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 
-import { CodeInput } from '@/components/Code';
+import { CodeInput, isCompleteCode } from '@/components/Code';
 import { ContentPanel } from '@/components/ContentPanel';
 import { Page, ScreenHeader } from '@/components/Layout';
 import { Spinner } from '@/components/Spinner';
@@ -46,7 +46,7 @@ interface CustomerRedeemScreenProps {
 }
 
 export function CustomerRedeemScreen({ busy, error, onRedeem, onDismissError, onBack }: CustomerRedeemScreenProps) {
-  const [digits, setDigits] = useState('');
+  const [entry, setEntry] = useState('');
   const failure =
     error === null ? null : { ...(FAILURE_VIEW[error] ?? GENERIC_FAILURE), text: REGBY_ERROR_TEXT[error] };
 
@@ -54,13 +54,13 @@ export function CustomerRedeemScreen({ busy, error, onRedeem, onDismissError, on
     // Drop the keyboard so the result is not hidden behind it.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     // A refused code is spent: clear the boxes for the next one.
-    if (!(await onRedeem(code))) setDigits('');
+    if (!(await onRedeem(code))) setEntry('');
   };
 
   const onChange = (next: string) => {
-    setDigits(next);
+    setEntry(next);
     if (error !== null) onDismissError();
-    if (next.length === CODE_LENGTH) void redeem(next);
+    if (isCompleteCode(next)) void redeem(next);
   };
 
   return (
@@ -102,7 +102,7 @@ export function CustomerRedeemScreen({ busy, error, onRedeem, onDismissError, on
         )}
       </ContentPanel>
       <div className="code-after-content">
-        <CodeInput value={digits} onChange={onChange} disabled={busy} />
+        <CodeInput value={entry} onChange={onChange} disabled={busy} />
       </div>
     </Page>
   );

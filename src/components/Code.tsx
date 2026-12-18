@@ -20,6 +20,32 @@ const barColor = (group: number) => ({ '--bar': `var(--code-${group + 1})` }) as
 const groupOf = (value: string, group: number) =>
   value.slice(group * CODE_GROUP, (group + 1) * CODE_GROUP);
 
+/**
+ * An empty digit slot in a typed entry. A box can hold fewer digits than its
+ * pair while later boxes are filled, so the entry keeps a gap there instead of
+ * shifting the later digits left into it.
+ */
+const GAP = ' ';
+
+/** A box's digits: its pair of the entry, gaps dropped. */
+const pairOf = (entry: string, group: number) => groupOf(entry, group).replaceAll(GAP, '');
+
+/** The boxes back as one entry, a short pair padded so later pairs keep their place. */
+const joinPairs = (pairs: readonly string[]) =>
+  pairs
+    .map((pair) => pair.padEnd(CODE_GROUP, GAP))
+    .join('')
+    .trimEnd();
+
+/** Where the next digit goes: the first gap, else the end. */
+const nextSlot = (entry: string) => {
+  const gap = entry.indexOf(GAP);
+  return gap === -1 ? entry.length : gap;
+};
+
+/** Whether a CodeInput entry is a whole code, a digit in every slot. */
+export const isCompleteCode = (entry: string) => entry.length === CODE_LENGTH && !entry.includes(GAP);
+
 /** Whether a key or paste belongs to some other field rather than the code. */
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null);
@@ -47,14 +73,15 @@ export function CodeDisplay({ code }: { code: string }) {
 }
 
 interface CodeInputProps {
+  /** The entry: digits, with a gap where a box is short. Test it with `isCompleteCode`. */
   value: string;
-  onChange: (digits: string) => void;
+  onChange: (entry: string) => void;
   disabled: boolean;
 }
 
 /**
- * Four two-digit boxes over one digit string. Typing advances, Backspace on
- * an empty box steps back, and a paste anywhere fills from the first box.
+ * Four two-digit boxes over one entry. Typing advances, Backspace on an empty
+ * box steps back, and a paste anywhere fills from the first box.
  * Digits typed with no field focused land in the code too, so a hardware
  * keyboard needs no click first. Never autofocused: the on-screen keyboard
  * stays down until the customer taps a box, so it does not cover the screen.
@@ -69,11 +96,11 @@ export function CodeInput({ value, onChange, disabled }: CodeInputProps) {
   valueRef.current = value;
   onChangeRef.current = onChange;
 
-  /** Sets the whole code and puts the caret where the next digit goes. A
+  /** Sets the whole entry and puts the caret where the next digit goes. A
    *  full code is left unfocused: it redeems at once and drops the keyboard. */
   const fill = (next: string) => {
     onChangeRef.current(next);
-    if (next.length < CODE_LENGTH) focus(Math.floor(next.length / CODE_GROUP));
+    if (!isCompleteCode(next)) focus(Math.floor(nextSlot(next) / CODE_GROUP));
   };
 
   useEffect(() => {
@@ -83,10 +110,11 @@ export function CodeInput({ value, onChange, disabled }: CodeInputProps) {
       const current = valueRef.current;
       let next: string;
       if (/^\d$/.test(event.key)) {
-        if (current.length >= CODE_LENGTH) return;
-        next = current + event.key;
+        if (isCompleteCode(current)) return;
+        const slot = nextSlot(current);
+        next = current.slice(0, slot) + event.key + current.slice(slot + 1);
       } else if (event.key === 'Backspace') {
-        next = current.slice(0, -1);
+        next = current.slice(0, -1).trimEnd();
       } else {
         return;
       }
@@ -111,10 +139,8 @@ export function CodeInput({ value, onChange, disabled }: CodeInputProps) {
 
   const setGroup = (group: number, raw: string) => {
     const digits = raw.replace(/\D/g, '').slice(0, CODE_GROUP);
-    // Rebuild from the groups so editing a middle box never shifts the rest.
-    const groups = GROUPS.map((g) => (g === group ? digits : groupOf(value, g)));
-    const next = groups.join('').slice(0, CODE_LENGTH);
-    onChange(next);
+    // Rebuild from the pairs, gaps kept, so editing a middle box never shifts the rest.
+    onChange(joinPairs(GROUPS.map((g) => (g === group ? digits : pairOf(value, g)))));
     if (digits.length === CODE_GROUP && group < GROUP_COUNT - 1) focus(group + 1);
   };
 
@@ -149,7 +175,8 @@ export function CodeInput({ value, onChange, disabled }: CodeInputProps) {
                 refs.current[group] = node;
               }}
               className="code-box"
-              value={groupOf(value, group)}
+              name={`code-${group + 1}`}
+              value={pairOf(value, group)}
               onChange={(event) => setGroup(group, event.target.value)}
               onKeyDown={(event) => onKeyDown(group, event)}
               onPaste={onPaste}
