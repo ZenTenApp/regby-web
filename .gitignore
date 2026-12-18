@@ -1,6 +1,9 @@
 node_modules
 dist
 coverage
+# Mutation testing: Stryker's sandbox and report (npm run test:mutation).
+/.stryker-tmp
+/reports/mutation
 .vite
 *.local
 .env

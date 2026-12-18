@@ -1,9 +1,17 @@
+import { createRegbyClient, type RegbyClient } from '@regby/sdk/client';
 import { generateLocalSigner, type RegbySigner } from '@regby/sdk/signers';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { REGBY_RELAYS } from '@/config/regby';
+import { CLIENT_NAME, REGBY_BROKER_PUBKEY, REGBY_CLOCK_SKEW_SECONDS, REGBY_RELAYS } from '@/config/regby';
 
-import { envelopeCipher, relaysFor, usableEnvelope } from './client';
+import { createClient, envelopeCipher, relaysFor, usableEnvelope } from './client';
+
+// Only the options the app hands the SDK are under test here; App.test.tsx
+// runs real clients against the SDK's memory relays and fake broker.
+vi.mock('@regby/sdk/client', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@regby/sdk/client')>()),
+  createRegbyClient: vi.fn(() => ({ pubkey: 'stub' }) as unknown as RegbyClient),
+}));
 
 /** An extension signer that exposes only one cipher, as some do. */
 function onlyCipher(which: 'nip04' | 'nip44'): RegbySigner {
@@ -44,5 +52,20 @@ describe('relaysFor', () => {
 
   it('leaves out a relay that refuses gift wraps from NIP-17', () => {
     expect(relaysFor('nip17')).toEqual(['wss://dm1.zentext.me', 'wss://dm2.nostr.box']);
+  });
+});
+
+describe('createClient', () => {
+  it.each(['nip04', 'nip17'] as const)('wires a %s client to this deployment', (envelope) => {
+    const signer = generateLocalSigner();
+    const client = createClient(signer, envelope);
+    expect(createRegbyClient).toHaveBeenLastCalledWith({
+      signer,
+      envelope,
+      broker: { pubkey: REGBY_BROKER_PUBKEY, clockSkewSeconds: REGBY_CLOCK_SKEW_SECONDS },
+      relays: relaysFor(envelope),
+      clientName: CLIENT_NAME,
+    });
+    expect(client).toBe(vi.mocked(createRegbyClient).mock.results.at(-1)?.value);
   });
 });
