@@ -29,3 +29,6 @@ export const REGBY_RELAYS: readonly { url: string; nip17: boolean }[] = [
 
 /** NIP-89 `client` tag value; the DM relays refuse writes without one. */
 export const CLIENT_NAME = 'regby-web';
+
+/** The project's site; the wordmark links back to it. */
+export const REGBY_SITE_URL = 'https://regby.org';
