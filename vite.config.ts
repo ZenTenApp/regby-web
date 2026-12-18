@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import svgr from 'vite-plugin-svgr';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { coverageConfigDefaults } from 'vitest/config';
 
 // CI sets package.json to the version it deploys before it builds: the release
 // being tagged, or `<release>-<branch>.<run>` on a staging branch, so the
@@ -39,12 +40,24 @@ export default defineConfig(({ command, mode }) => {
     // CommonJS deps of the SSH path; pre-bundled so the worker resolves them.
     optimizeDeps: { include: ['bcrypt-pbkdf', 'tweetnacl'] },
 
-    // Tests import `config/regby.ts`, which needs the broker key at load. CI has
-    // no `.env`, so take the committed production value instead.
     test: {
+      // Node by default; a test that renders opts into jsdom with a
+      // `@vitest-environment jsdom` docblock.
       environment: 'node',
-      include: ['src/**/*.test.ts'],
+      include: ['src/**/*.test.{ts,tsx}'],
+      setupFiles: ['src/test/setup.ts'],
+      // Tests import `config/regby.ts`, which needs the broker key at load. CI has
+      // no `.env`, so take the committed production value instead.
       env: loadEnv('production', process.cwd(), 'VITE_'),
+      // Only `npm run test:coverage` (checks.yml) collects it. lcov feeds
+      // scripts/coverage-summary.sh, which renders the PR comment.
+      coverage: {
+        provider: 'v8',
+        include: ['src/**'],
+        // The defaults already leave out tests and type declarations.
+        exclude: [...coverageConfigDefaults.exclude, 'src/test/**'],
+        reporter: ['text-summary', 'lcovonly'],
+      },
     },
   };
 });

@@ -1,8 +1,8 @@
+import { isBlankContent } from '@regby/sdk';
 import QRCode from 'qrcode';
 import { useEffect, useState } from 'react';
 
 import EmptyQrIcon from '@/assets/icons/empty-qr.svg?react';
-import { isBlankContent } from '@/services/regby/protocol';
 
 type QrState = { kind: 'pending' } | { kind: 'ready'; src: string } | { kind: 'too-long' };
 

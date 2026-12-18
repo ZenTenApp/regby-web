@@ -1,9 +1,10 @@
 name: Deploy ReGBY Web staging
 
 # Every push to `staging` builds against the staging broker (.env.staging) and
-# uploads to https://nostr.box/regby17/. No release, tag or changelog:
-# those belong to main (deploy.yml). Same host and secrets as production except
-# the path, DEPLOY_PATH_STAGING.
+# uploads to https://nostr.box/regby-staging/ over SFTP. No release, tag or
+# changelog: those belong to main (deploy.yml), which publishes to GitHub Pages
+# instead. Secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY,
+# DEPLOY_KNOWN_HOSTS, and DEPLOY_PATH_STAGING for the folder.
 on:
   push:
     branches:
@@ -28,13 +29,13 @@ jobs:
     # it and the deploy guard checks DEPLOY_PATH against it. Must match the
     # --base of `build:staging` in package.json.
     env:
-      SITE_DIR: regby17
+      SITE_DIR: regby-staging
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm

@@ -4,6 +4,7 @@
  * untrusted broker. Copy hands over the original verbatim. Clear, like Back,
  * returns to the empty code for the next redeem.
  */
+import { displayableContent, isBlankContent } from '@regby/sdk';
 import { X } from 'lucide-react';
 
 import { CodeDisplay } from '@/components/Code';
@@ -12,7 +13,6 @@ import { CopyButton } from '@/components/CopyButton';
 import { Page, ScreenHeader } from '@/components/Layout';
 import { ICON_SIZE } from '@/components/icon';
 import { npub, shortNpub } from '@/lib/npub';
-import { displayableContent, isBlankContent } from '@/services/regby/protocol';
 
 interface CustomerContentScreenProps {
   content: string;

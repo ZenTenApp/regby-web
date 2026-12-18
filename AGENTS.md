@@ -6,6 +6,12 @@ returned 8-digit code as digits; a customer scans the QR and reads the text
 directly, or types the code and gets the text back through the broker.
 
 ## Rules
+- The protocol is `@regby/sdk` and `@regby/react` (`../regby-sdk`), installed
+  from `vendor/*.tgz` until they are on npm; `npm run vendor:sdk` repacks
+  them. A protocol fix lands in the SDK, never as a local copy here. The
+  app keeps its wording (`services/regby/errors.ts`), the envelope fallback
+  (`services/regby/client.ts`), the relay list (`config/regby.ts`), and the
+  key handling.
 - The broker is untrusted. Never render broker-supplied text except the
   redeemed content, and render that as plain text only (no HTML, no links).
 - The reply intent decides success or failure, never the content: a success
@@ -17,11 +23,18 @@ directly, or types the code and gets the text back through the broker.
   content is `""`, and the minted code is read from the reply's tag.
 - Every published event carries `["client", "regby-web"]` (DM relays reject
   writes without one) and a NIP-40 `expiration` within 72 h.
-- The SSH login must use the same derivation as `chat` and `usdt-pay`
+- Login is automatic: a NIP-07 extension's key if installed and approved,
+  else a demo key. Ask the extension once per page load; Back to the role
+  choice keeps the identity. The user's envelope pick (NIP-17 default) only
+  falls back when the signer lacks its cipher.
+- The SSH login stays in code but is not offered on the login screen. It
+  must use the same derivation as `chat` and `usdt-pay`
   (Ed25519 seed -> BIP39 entropy -> NIP-06 `m/44'/1237'/0'/0/0`, pinned by
   chat's vectors), always as the zero card: `0000` as both labels, never
   typed (the passphrase only decrypts the key). The wallet label first
   replaces the seed with meltify's `-s` derivation,
   `SHA256(SHA256(name) || seed)`, as chat's subaccount does, then the card
-  label is the BIP39 passphrase over those words, as zentenpay's Cards.
+  label is the BIP39 passphrase over those words, as zentenpay's Cards. So
+  chat and usdt-pay show the same npub for a key only with `0000` as both
+  labels; their unlabelled default is a different npub.
 - Secrets (PEM, passphrase, secret key) never enter React state.

@@ -4,8 +4,8 @@ name: Checks
 # typechecked, tested and built before it merges, so a red build shows on the
 # pull request instead of failing the deploy after the merge. The build uses
 # the target branch's broker key (.env.production, .env.<branch>), the one its
-# deploy will use. Meant as a required check on those branches (Settings >
-# Branches > Require status checks): "Typecheck, test and build".
+# deploy will use. Meant as required checks on those branches (Settings >
+# Branches > Require status checks): "Typecheck, test and build" and "secrets".
 on:
   pull_request:
     branches: [main, staging]
@@ -22,12 +22,16 @@ jobs:
   check:
     name: Typecheck, test and build
     runs-on: ubuntu-latest
+    outputs:
+      table: ${{ steps.coverage.outputs.table }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
@@ -38,8 +42,30 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Test
-        run: npm test
+      # The suite once, with coverage: lcov to coverage/lcov.info for the
+      # summary below, a text summary to the log.
+      - name: Test with coverage
+        run: npm run test:coverage
+
+      # The table goes to the run page and to a job output coverage-comment
+      # posts; the totals to an annotation on the PR's Checks page. Random
+      # delimiter so no table line can end the output early.
+      - name: Coverage summary
+        id: coverage
+        run: |
+          table="$RUNNER_TEMP/coverage.md"
+          sh scripts/coverage-summary.sh coverage/lcov.info > "$table"
+          cat "$table" >> "$GITHUB_STEP_SUMMARY"
+          sh scripts/coverage-summary.sh coverage/lcov.info notice
+          delim="COVERAGE_$(openssl rand -hex 16)"
+          { echo "table<<$delim"; cat "$table"; echo "$delim"; } >> "$GITHUB_OUTPUT"
+
+      - name: Upload coverage (lcov)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-lcov
+          path: coverage/lcov.info
+          retention-days: 14
 
       # main builds in Vite's default mode, production; a staging branch in the
       # mode named after it.
@@ -52,3 +78,112 @@ jobs:
           else
             npm run build -- --mode "$BASE"
           fi
+
+  # check's coverage table as ONE PR comment, edited on every push. Its own job
+  # because it holds a write token and check has run dependency code; jobs run
+  # on separate machines. Checks nothing out, installs nothing, and hands the
+  # table (untrusted: check wrote it) to gh as a plain string, never evaluated.
+  # Runs even when a later check step failed, since the coverage still stands.
+  # Skipped for forks and Dependabot, whose tokens are read-only.
+  coverage-comment:
+    needs: check
+    if: >-
+      ${{ !cancelled() && needs.check.outputs.table != ''
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Post or update the coverage comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COVERAGE: ${{ needs.check.outputs.table }}
+        run: |
+          marker='<!-- ci-coverage -->'
+          body=$(printf '%s\n%s\n\n%s' "$marker" "$COVERAGE" "_Commit ${HEAD_SHA}, [CI run](${RUN_URL})._")
+          # Ours only: anyone can paste the marker into a comment. No "| head": the
+          # default shell has no pipefail, so a failed lookup would post a duplicate.
+          ids=$(gh api "repos/$REPO/issues/$PR/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id")
+          id=${ids%%$'\n'*}
+          if [ -n "$id" ]; then
+            method=PATCH url="repos/$REPO/issues/comments/$id"
+          else
+            method=POST url="repos/$REPO/issues/$PR/comments"
+          fi
+          # -f, never -F: -F reads "@path" as a file and turns "true" into a boolean.
+          gh api --method "$method" "$url" -f body="$body" --silent
+
+  # Secret scan of every commit the PR adds (gitleaks). The pre-commit hook
+  # (.githooks/pre-commit) catches a key before it becomes history, but only in
+  # a clone that enabled it; this is the backstop for every other clone. No
+  # dependency is installed here, so nothing from the PR's tree executes.
+  #
+  # `pull_request` runs the PR's own copy of this file, so the guarantees below
+  # bind only once branch protection marks this job required. The PR that adds
+  # this job fails here by design: its base has no installer to trust yet.
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository (full history, for the PR's commit range)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The BASE branch's rules and installer, so a PR can neither allowlist
+      # its own finding nor swap in a "gitleaks" that always passes. The PR's
+      # own .gitleaks.toml, .gitleaksignore and install script are never used.
+      - name: Checkout base (gitleaks rules and installer)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .gitleaks-base
+          persist-credentials: false
+          sparse-checkout: |
+            .gitleaks.toml
+            .gitleaksignore
+            scripts/install-gitleaks.sh
+          sparse-checkout-cone-mode: false
+
+      # The pinned, sha256-checked release the pre-commit hook also uses.
+      - name: Install gitleaks
+        run: |
+          # Never fall back to the PR's copy: a base without the installer means
+          # the pin is missing, and a missing pin must block.
+          if [ ! -f .gitleaks-base/scripts/install-gitleaks.sh ]; then
+            echo "::error::the base branch has no scripts/install-gitleaks.sh; refusing to run the PR's own copy"
+            exit 1
+          fi
+          sh .gitleaks-base/scripts/install-gitleaks.sh "$RUNNER_TEMP/gitleaks-bin"
+
+      - name: Scan the PR's commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Without --config gitleaks would read the PR's .gitleaks.toml, so a
+          # base with no rules gets the built-in ones explicitly: stricter, never
+          # looser, so deleting the file from the base buys a PR nothing.
+          # gitleaks ALSO reads <source>/.gitleaksignore whatever
+          # --gitleaks-ignore-path says, so the PR's copy is removed first.
+          # The scan reads commits, not the working tree, so nothing is lost.
+          rm -f .gitleaksignore
+          config="$RUNNER_TEMP/gitleaks.toml"
+          if [ -f .gitleaks-base/.gitleaks.toml ]; then
+            cp .gitleaks-base/.gitleaks.toml "$config"
+          else
+            echo "::warning::the base branch has no .gitleaks.toml; scanning with gitleaks' built-in rules"
+            printf '[extend]\nuseDefault = true\n' > "$config"
+          fi
+          "$RUNNER_TEMP/gitleaks-bin/gitleaks" git \
+            --log-opts="${BASE}..${HEAD}" \
+            --config "$config" \
+            --gitleaks-ignore-path .gitleaks-base \
+            --redact --no-banner --exit-code 1 \
+            .

@@ -26,7 +26,7 @@ module.exports = {
     [
       '@semantic-release/github',
       {
-        // The exact bundle uploaded to regby.nostr.box, so a release can be
+        // The exact bundle published to demo.regby.org, so a release can be
         // re-served or diffed against the live site without a rebuild.
         assets: [{ path: 'regby-web-v*.tar.gz', label: 'Static bundle (dist/)' }],
         successComment: false,

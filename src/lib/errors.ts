@@ -1,5 +1,5 @@
 /**
- * Error plumbing for the key and relay paths.
+ * Error plumbing for the key path (SSH login and its worker).
  *
  * The reference sniffed error strings to tell a wrong passphrase from a
  * malformed key (`/checkints|wrong passphrase/i`). That breaks the moment a
@@ -7,8 +7,8 @@
  * failure reason is carried as a typed code instead.
  */
 
-/** A thrown value's message. `catch` binds `unknown`, and non-Error throws are
- *  routine across relay and WebSocket libraries. */
+/** A thrown value's message, for the worker's reply. `catch` binds `unknown`,
+ *  and the ported key libraries do not always throw an Error. */
 export function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'Unknown error';
 }

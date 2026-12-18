@@ -18,6 +18,15 @@ describe('deriveSubaccountSeed', () => {
     );
   });
 
+  it.each([31, 33, 64])('refuses a seed of %i bytes', (length) => {
+    expect(() => deriveSubaccountSeed(new Uint8Array(length), 'alice')).toThrow('SSH seed must be 32 bytes');
+  });
+
+  it('names a different seed for a different name', () => {
+    const seed = hexToBytes(SSH_SEED);
+    expect(bytesToHex(deriveSubaccountSeed(seed, 'bob'))).not.toBe(bytesToHex(deriveSubaccountSeed(seed, 'alice')));
+  });
+
   it('does not mutate the seed', () => {
     const seed = hexToBytes(SSH_SEED);
     deriveSubaccountSeed(seed, 'alice');

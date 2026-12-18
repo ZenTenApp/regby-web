@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Upload dist/ to a docroot on the cPanel host over SFTP, then check the live
-# site serves this build. Shared by the production release (deploy.yml) and the
-# staging deploy (deploy-staging.yml), which differ only in DEPLOY_PATH and
-# SITE_URL.
+# Upload dist/ to a folder on the cPanel host over SFTP, then check the live
+# site serves this build. Used by the staging deploy (deploy-staging.yml);
+# production goes to GitHub Pages instead (deploy.yml).
 #
 # Env: DEPLOY_HOST, DEPLOY_USER, DEPLOY_PATH, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS,
 # SITE_URL (the public URL of DEPLOY_PATH, trailing slash included).

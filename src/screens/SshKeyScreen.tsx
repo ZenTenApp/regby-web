@@ -10,6 +10,7 @@
  * filled. Both steps stay mounted (the inactive one `hidden`) so the typed
  * passphrase survives going back to the key step.
  */
+import type { RegbySigner } from '@regby/sdk/signers';
 import { Paperclip } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type RefObject } from 'react';
 
@@ -20,7 +21,6 @@ import { ICON_SIZE } from '@/components/icon';
 import type { Role } from '@/components/roles';
 import { clearClipboard, readClipboard } from '@/lib/clipboard';
 import { KEY_ERROR_TEXT, keyErrorCode } from '@/lib/errors';
-import type { Signer } from '@/services/keys/signer';
 import {
   cancelSshLogin,
   estimateSshLoginSeconds,
@@ -54,7 +54,7 @@ type Step = 'key' | 'passphrase';
 interface SshKeyScreenProps {
   role: Role;
   onBack: () => void;
-  onSigner: (signer: Signer) => void;
+  onSigner: (signer: RegbySigner) => void;
 }
 
 /** Forgets the key and empties the passphrase field, on success and on the

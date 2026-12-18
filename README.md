@@ -10,17 +10,26 @@ Mobile-friendly web client for [ReGBY](../regby-middleware/docs/protocol.md).
   broker involved) or type the code (redeemed through the broker); the
   merchant's text is shown exactly as written, with a Copy button.
 
-Login, after picking a role: a throwaway key for this tab, a NIP-07 signer
-extension, or a passphrase-protected Ed25519 OpenSSH key (pasted or from
-file). The SSH key uses the same derivation as `chat` and `usdt-pay`; its
-passphrase is the only string asked for and only decrypts the key. The npub
-you log in as is always the zero card: Card `0000` (as in zentenpay) of
-wallet `0000` (`meltify -s 0000`), with no way to type other labels.
+Login has no form. With a NIP-07 signer extension installed, the page asks
+it for the key on load; declined, skipped ("Use a demo key instead") or with
+no extension, the page uses a throwaway demo key for this tab. The user then
+picks NIP-17 (default) or NIP-04 and a role. The key lasts as long as the
+page: Back to the role choice does not ask the extension again.
+
+The login with a passphrase-protected Ed25519 OpenSSH key (`SshKeyScreen`)
+stays in the code but is not offered on the login screen. The SSH key uses
+the same derivation as `chat` and `usdt-pay`; its passphrase is the only
+string asked for and only decrypts the key. The npub it logs in as is always
+the zero card: Card `0000` (as in zentenpay) of wallet `0000`
+(`meltify -s 0000`), with no way to type other labels. chat and usdt-pay
+show that npub for the key only with `0000` as both labels; without labels
+they show the key's own npub, a different one.
 
 ## Run
 
 ```bash
 npm install
+npm run hooks:install    # once per clone: gitleaks scans each commit for secrets
 cp .env.example .env     # broker pubkey, production by default
 npm run dev              # http://localhost:5173
 npm run dev:lan          # https on the LAN, so Paste works on a phone
@@ -29,42 +38,55 @@ npm run dev:lan          # https on the LAN, so Paste works on a phone
 | script | does |
 | --- | --- |
 | `npm run build` | typecheck and build to `dist/` (static, host anywhere over https) |
-| `npm run build:staging` | the same against the staging broker, served from `/regby17/` |
+| `npm run build:staging` | the same against the staging broker, served from `/regby-staging/` |
 | `npm run typecheck` | `tsc -b` |
-| `npm test` | protocol helpers and SSH-to-npub parity vectors |
+| `npm test` | envelope fallback, relay choice and SSH-to-npub parity vectors |
+| `npm run test:coverage` | the same, with coverage to `coverage/` (pull requests show it as a comment) |
+| `npm run hooks:install` | install the pinned gitleaks and enable `.githooks/pre-commit` |
+| `npm run vendor:sdk` | rebuild `../regby-sdk` and repack `vendor/*.tgz` (see below) |
+
+## ReGBY SDK
+
+The protocol, the relay round trip and the React hooks come from
+[`@regby/sdk` and `@regby/react`](../regby-sdk). Until they are on npm they
+install from the tarballs in `vendor/`, the files npm would serve, so CI and
+the deploys need no checkout of the SDK. After a change in `../regby-sdk`
+(or another checkout, `REGBY_SDK_DIR=...`), `npm run vendor:sdk` rebuilds and
+repacks both and refreshes `package-lock.json`. Once published, swap the
+`file:vendor/...` entries for versions and delete `vendor/`.
 
 ## Deploy
 
 Push to `main` runs [.github/workflows/deploy.yml](.github/workflows/deploy.yml):
 a `feat`/`fix` commit releases (semantic-release tags `vX.Y.Z`, writes
-`CHANGELOG.md`) and uploads `dist/` to https://regby.nostr.box/ over SFTP;
-other commit types do nothing. The broker key comes from `.env.production`.
+`CHANGELOG.md`) and publishes `dist/` to GitHub Pages at
+https://demo.regby.org/; other commit types do nothing. The broker key comes
+from `.env.production`.
 
 Push to `staging` runs
 [.github/workflows/deploy-staging.yml](.github/workflows/deploy-staging.yml):
 every push builds with `npm run build:staging` (the staging broker key from
-`.env.staging`, base path `/regby17/`) and uploads to
-https://nostr.box/regby17/. No release or tag. Both workflows upload
-through [scripts/deploy-sftp.sh](scripts/deploy-sftp.sh).
+`.env.staging`, base path `/regby-staging/`) and uploads to
+https://nostr.box/regby-staging/ through [scripts/deploy-sftp.sh](scripts/deploy-sftp.sh).
+No release or tag.
 
 Every pull request into `main` or `staging` runs
 [.github/workflows/checks.yml](.github/workflows/checks.yml): typecheck,
 tests and a build against the target branch's broker key, so a broken build
 shows on the pull request before the merge deploys it.
 
-Repo secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH` (the docroot),
-`DEPLOY_PATH_STAGING` (the `regby17` folder in nostr.box's docroot,
-emptied of anything the build lacks on every deploy), `DEPLOY_SSH_KEY`,
-`DEPLOY_KNOWN_HOSTS` (`ssh-keyscan <DEPLOY_HOST>`, unhashed),
-`MATRIX_ACCESS_TOKEN`.
+Repo secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH_STAGING` (the
+`regby-staging` folder in nostr.box's docroot, emptied of anything the build
+lacks on every deploy), `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`
+(`ssh-keyscan <DEPLOY_HOST>`, unhashed), `MATRIX_ACCESS_TOKEN`.
 
 ## Layout
 
 | path | role |
 | --- | --- |
-| `src/config/regby.ts` | Broker pubkey, DM relays, wire limits |
-| `src/services/regby/` | Intents, failure texts, the relay round-trip |
-| `src/services/keys/` | Signers (generated, NIP-07, SSH), NIP-06 derivation |
+| `src/config/regby.ts` | Broker pubkey, its clock skew, DM relays |
+| `src/services/regby/` | The SDK client wired to that config, the envelope fallback, failure texts |
+| `src/services/keys/` | NIP-07 extension, SSH login, NIP-06 derivation |
 | `src/services/ssh/`, `src/services/worker/` | OpenSSH parsing and the bcrypt key worker, ported from `chat` |
 | `src/screens/` | One file per screen; `src/App.tsx` holds the flow |
 
