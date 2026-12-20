@@ -2,7 +2,7 @@
 /// <reference types="vite-plugin-svgr/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_REGBY_MIDDLEMAN_PUBKEY?: string;
+  readonly VITE_REGBY_BROKER_NIP05?: string;
 }
 
 /** package.json version, stamped in by vite.config.ts. */

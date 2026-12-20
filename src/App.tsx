@@ -1,18 +1,20 @@
 /**
- * Screen flow. One identity for the whole page (see `useLogin`), and one
- * ReGBY client per visit to a role: leaving the role's first screen closes
- * the client but keeps the identity, so the extension is not asked again.
+ * Screen flow. One identity and one broker key (agreed by its sources) for the
+ * whole page, and one ReGBY client per visit to a role: leaving the role's
+ * first screen closes the client but keeps both, so neither the extension nor
+ * the broker's sources are asked again.
  * Each role's requests run through `@regby/react`, whose hooks stop a code
  * and abort a redeem the user walks away from.
  *
  *   login ─┬─ merchant-compose ─ merchant-code
  *          └─ customer-redeem ─ customer-content
  */
-import { RegbyProvider, useRedeem, useRequest } from '@regby/react';
+import { RegbyProvider, useBrokerKey, useRedeem, useRequest } from '@regby/react';
 import type { Envelope, RegbyClient } from '@regby/sdk/client';
 import { useState } from 'react';
 
 import type { Role } from '@/components/roles';
+import { REGBY_BROKER_QUORUM, REGBY_BROKER_SOURCES } from '@/config/regby';
 import { readySigner, useLogin } from '@/lib/use-login';
 import { createClient, usableEnvelope } from '@/services/regby/client';
 import { REGBY_ERROR_TEXT } from '@/services/regby/errors';
@@ -96,6 +98,8 @@ interface Visit {
 
 export function App() {
   const { login, skipExtension } = useLogin();
+  // Here rather than on the login screen, so Back to it never asks again.
+  const broker = useBrokerKey(REGBY_BROKER_SOURCES, { quorum: REGBY_BROKER_QUORUM });
   // The picked envelope; `envelope` below falls back when the signer lacks it.
   const [preferred, setPreferred] = useState<Envelope>('nip17');
   const [visit, setVisit] = useState<Visit | null>(null);
@@ -107,8 +111,8 @@ export function App() {
   const envelope = signer === null ? preferred : usableEnvelope(signer, preferred);
 
   const enter = (role: Role) => {
-    if (signer === null) return;
-    setVisit({ role, client: createClient(signer, envelope) });
+    if (signer === null || broker.status !== 'resolved') return;
+    setVisit({ role, client: createClient(signer, envelope, broker.pubkey) });
   };
 
   // Closed here, not in an effect cleanup, which StrictMode would run on a live client.
@@ -125,6 +129,7 @@ export function App() {
         onEnvelope={setPreferred}
         onRole={enter}
         onSkipExtension={skipExtension}
+        broker={broker}
       />
     );
   }

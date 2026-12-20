@@ -8,6 +8,8 @@ import svgr from 'vite-plugin-svgr';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { coverageConfigDefaults } from 'vitest/config';
 
+import { brokerSources } from './src/config/broker-sources';
+
 // CI sets package.json to the version it deploys before it builds: the release
 // being tagged, or `<release>-<branch>.<run>` on a staging branch, so the
 // footer always names the build that is live.
@@ -16,13 +18,11 @@ const { version } = JSON.parse(readFileSync(new URL('./package.json', import.met
 };
 
 export default defineConfig(({ command, mode }) => {
-  // `src/config/regby.ts` checks the broker key only when the page loads, so a
-  // build without one would deploy a site that throws on open. Fail here instead.
+  // `src/config/regby.ts` checks the broker's sources only when the page
+  // loads, so a build with a bad list would deploy a site that throws on open.
+  // Fail here instead, with the same check.
   if (command === 'build') {
-    const key = loadEnv(mode, process.cwd(), 'VITE_').VITE_REGBY_MIDDLEMAN_PUBKEY ?? '';
-    if (!/^[0-9a-f]{64}$/.test(key)) {
-      throw new Error(`VITE_REGBY_MIDDLEMAN_PUBKEY must be 64 lowercase hex chars (see .env.${mode})`);
-    }
+    brokerSources(loadEnv(mode, process.cwd(), 'VITE_').VITE_REGBY_BROKER_NIP05 ?? '', mode);
   }
 
   return {
@@ -46,8 +46,8 @@ export default defineConfig(({ command, mode }) => {
       environment: 'node',
       include: ['src/**/*.test.{ts,tsx}'],
       setupFiles: ['src/test/setup.ts'],
-      // Tests import `config/regby.ts`, which needs the broker key at load. CI has
-      // no `.env`, so take the committed production value instead.
+      // Tests import `config/regby.ts`, which needs the broker's NIP-05 names at
+      // load. CI has no `.env`, so take the committed production value instead.
       env: loadEnv('production', process.cwd(), 'VITE_'),
       // Only `npm run test:coverage` (checks.yml) collects it. lcov feeds
       // scripts/coverage-summary.sh, which renders the PR comment.

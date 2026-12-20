@@ -9,7 +9,7 @@
  */
 import { createRegbyClient, type Cipher, type Envelope, type RegbyClient, type RegbySigner } from '@regby/sdk/client';
 
-import { CLIENT_NAME, REGBY_BROKER_PUBKEY, REGBY_CLOCK_SKEW_SECONDS, REGBY_RELAYS } from '@/config/regby';
+import { CLIENT_NAME, REGBY_CLOCK_SKEW_SECONDS, REGBY_RELAYS } from '@/config/regby';
 
 /** The signer's cipher for `envelope`, or null when it lacks it: NIP-17 seals with NIP-44. */
 export function envelopeCipher(signer: RegbySigner, envelope: Envelope): Cipher | null {
@@ -30,12 +30,13 @@ export function relaysFor(envelope: Envelope): string[] {
   return REGBY_RELAYS.filter((relay) => envelope === 'nip04' || relay.nip17).map((relay) => relay.url);
 }
 
-/** A client for `signer` speaking `envelope`, which must be one it can (see `usableEnvelope`). */
-export function createClient(signer: RegbySigner, envelope: Envelope): RegbyClient {
+/** A client for `signer` speaking `envelope`, which must be one it can (see
+ *  `usableEnvelope`), to the broker at `brokerPubkey`, as its sources agreed. */
+export function createClient(signer: RegbySigner, envelope: Envelope, brokerPubkey: string): RegbyClient {
   return createRegbyClient({
     signer,
     envelope,
-    broker: { pubkey: REGBY_BROKER_PUBKEY, clockSkewSeconds: REGBY_CLOCK_SKEW_SECONDS },
+    broker: { pubkey: brokerPubkey, clockSkewSeconds: REGBY_CLOCK_SKEW_SECONDS },
     relays: relaysFor(envelope),
     clientName: CLIENT_NAME,
   });

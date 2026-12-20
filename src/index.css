@@ -387,6 +387,38 @@ textarea {
   flex-shrink: 0;
 }
 
+/* Which broker the page talks to, at the card's foot over the footer. */
+.broker-id {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 12px 0 6px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+}
+
+.broker-id svg {
+  flex-shrink: 0;
+}
+
+.broker-id[data-status='resolved'] svg {
+  color: var(--success);
+}
+
+.broker-id[data-status='outvoted'] svg {
+  color: var(--warning);
+}
+
+.broker-id[data-status='mismatch'],
+.broker-id[data-status='failed'] {
+  color: var(--danger);
+}
+
+.broker-id > span {
+  text-align: center;
+}
+
 /* "Select DEMO mode", or who is signed in. Figma: 62 px under the hint and
    41 px over the first role button, giving way first on a short card. */
 .login-heading {

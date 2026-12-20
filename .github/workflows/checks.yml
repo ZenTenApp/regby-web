@@ -3,7 +3,7 @@ name: Checks
 # Every pull request into a deployed branch (main, staging) is
 # typechecked, tested and built before it merges, so a red build shows on the
 # pull request instead of failing the deploy after the merge. The build uses
-# the target branch's broker key (.env.production, .env.<branch>), the one its
+# the target branch's broker names (.env.production, .env.<branch>), the ones its
 # deploy will use. Meant as required checks on those branches (Settings >
 # Branches > Require status checks): "Typecheck, test and build" and "secrets".
 on:

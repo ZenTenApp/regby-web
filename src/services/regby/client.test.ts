@@ -2,7 +2,7 @@ import { createRegbyClient, type RegbyClient } from '@regby/sdk/client';
 import { generateLocalSigner, type RegbySigner } from '@regby/sdk/signers';
 import { describe, expect, it, vi } from 'vitest';
 
-import { CLIENT_NAME, REGBY_BROKER_PUBKEY, REGBY_CLOCK_SKEW_SECONDS, REGBY_RELAYS } from '@/config/regby';
+import { CLIENT_NAME, REGBY_CLOCK_SKEW_SECONDS, REGBY_RELAYS } from '@/config/regby';
 
 import { createClient, envelopeCipher, relaysFor, usableEnvelope } from './client';
 
@@ -56,13 +56,14 @@ describe('relaysFor', () => {
 });
 
 describe('createClient', () => {
-  it.each(['nip04', 'nip17'] as const)('wires a %s client to this deployment', (envelope) => {
+  it.each(['nip04', 'nip17'] as const)('wires a %s client to this deployment and the resolved broker', (envelope) => {
     const signer = generateLocalSigner();
-    const client = createClient(signer, envelope);
+    const broker = 'ab'.repeat(32);
+    const client = createClient(signer, envelope, broker);
     expect(createRegbyClient).toHaveBeenLastCalledWith({
       signer,
       envelope,
-      broker: { pubkey: REGBY_BROKER_PUBKEY, clockSkewSeconds: REGBY_CLOCK_SKEW_SECONDS },
+      broker: { pubkey: broker, clockSkewSeconds: REGBY_CLOCK_SKEW_SECONDS },
       relays: relaysFor(envelope),
       clientName: CLIENT_NAME,
     });

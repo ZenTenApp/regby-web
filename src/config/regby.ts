@@ -4,15 +4,15 @@
  * from `@regby/sdk`; a drift here is a request the broker or the relays
  * silently drop.
  */
-import { HEX_PUBKEY_RE } from '@regby/sdk';
+import { brokerSources } from './broker-sources';
 
-const rawBrokerPubkey: string = import.meta.env.VITE_REGBY_MIDDLEMAN_PUBKEY ?? '';
-// Fail at load, not on the first role pick, where the SDK would refuse it.
-if (!HEX_PUBKEY_RE.test(rawBrokerPubkey)) {
-  throw new Error('VITE_REGBY_MIDDLEMAN_PUBKEY must be 64 lowercase hex chars (see .env.example)');
-}
-/** The broker's pubkey; every request is encrypted to it and every reply must be signed by it. */
-export const REGBY_BROKER_PUBKEY = rawBrokerPubkey;
+export { REGBY_BROKER_QUORUM, type BrokerSource } from './broker-sources';
+
+/** This build's broker sources; a bad `VITE_REGBY_BROKER_NIP05` fails at load. */
+export const REGBY_BROKER_SOURCES = brokerSources(import.meta.env.VITE_REGBY_BROKER_NIP05 ?? '', import.meta.env.MODE);
+
+/** The name the login card shows for the broker. */
+export const REGBY_BROKER_LABEL = REGBY_BROKER_SOURCES[0]?.label ?? '';
 
 /** Broker's `REGBY_CLOCK_SKEW_SECONDS`, which decides the countdown. Must
  *  match the deployed broker, which reads it from env. */

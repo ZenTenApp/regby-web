@@ -5,17 +5,27 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { shortNpub } from '@/lib/npub';
+import { REGBY_BROKER_LABEL } from '@/config/regby';
+import { npub, shortNpub } from '@/lib/npub';
 import type { LoginState } from '@/lib/use-login';
+import type { BrokerKey } from '@regby/sdk/broker-key';
 import { query } from '@/test/dom';
 
 import { LoginScreen } from './LoginScreen';
 
 const DEMO: LoginState = { status: 'ready', signer: generateLocalSigner(), source: 'demo', notice: null };
 
-function renderLogin(login: LoginState, envelope: Envelope = 'nip17') {
+const BROKER_KEY = 'ab'.repeat(32);
+const RESOLVED: BrokerKey = {
+  status: 'resolved',
+  pubkey: BROKER_KEY,
+  by: ['regby@regby.org', 'regby@nostr.box', 'Alice for ReGBY'],
+  against: [],
+};
+
+function renderLogin(login: LoginState, envelope: Envelope = 'nip17', broker: BrokerKey = RESOLVED) {
   const props = { onEnvelope: vi.fn(), onRole: vi.fn(), onSkipExtension: vi.fn() };
-  render(<LoginScreen login={login} envelope={envelope} {...props} />);
+  render(<LoginScreen login={login} envelope={envelope} broker={broker} {...props} />);
   return props;
 }
 
@@ -82,6 +92,56 @@ describe('LoginScreen', () => {
     renderLogin({ status: 'ready', signer, source: 'extension', notice: null }, 'nip04');
     expect(screen.getByRole<HTMLButtonElement>('radio', { name: 'NIP-17' }).disabled).toBe(true);
     expect(screen.getByRole<HTMLButtonElement>('radio', { name: 'NIP-04' }).disabled).toBe(false);
+  });
+
+  const rolesLocked = () => [roleButton('Merchant Role').disabled, roleButton('Customer Role').disabled];
+
+  it('names the broker its sources agreed on, its npub and sources on hover', () => {
+    renderLogin(DEMO);
+    const broker = query('.broker-id');
+    expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL}`);
+    expect(broker.getAttribute('title')).toBe(
+      `${npub(BROKER_KEY)}\nConfirmed by regby@regby.org, regby@nostr.box, Alice for ReGBY`,
+    );
+    expect(broker.getAttribute('data-status')).toBe('resolved');
+    expect(rolesLocked()).toEqual([false, false]);
+  });
+
+  it('warns of a source the others outvoted, and carries on', () => {
+    renderLogin(DEMO, 'nip17', { ...RESOLVED, by: ['regby@regby.org', 'Alice for ReGBY'], against: ['regby@nostr.box'] });
+    const broker = query('.broker-id');
+    expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL} (regby@nostr.box names another key)`);
+    expect(broker.getAttribute('data-status')).toBe('outvoted');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(rolesLocked()).toEqual([false, false]);
+  });
+
+  it('holds the roles while the broker is looked up', () => {
+    renderLogin(DEMO, 'nip17', { status: 'resolving' });
+    const broker = query('.broker-id');
+    expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL}`);
+    expect(broker.getAttribute('title')).toBeNull();
+    expect(broker.querySelector('.spinner')).not.toBeNull();
+    expect(rolesLocked()).toEqual([true, true]);
+  });
+
+  it('blocks on sources that disagree, with a warning', () => {
+    renderLogin(DEMO, 'nip17', { status: 'mismatch', sources: ['regby@regby.org', 'regby@nostr.box'] });
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Broker keys do not match (regby@regby.org, regby@nostr.box). ReGBY is blocked.',
+    );
+    expect(query('.broker-id').getAttribute('data-status')).toBe('mismatch');
+    expect(document.body.textContent).not.toContain('npub');
+    expect(rolesLocked()).toEqual([true, true]);
+  });
+
+  it('stops at a failed broker lookup, with no key to fall back on', () => {
+    renderLogin(DEMO, 'nip17', { status: 'failed' });
+    expect(screen.getByRole('alert').textContent).toBe(
+      `Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`,
+    );
+    expect(document.body.textContent).not.toContain('npub');
+    expect(rolesLocked()).toEqual([true, true]);
   });
 
   it('carries the wordmark link and tagline', () => {

@@ -3,7 +3,9 @@
  * like this deployment's (dm3 refusing gift wraps), and its fake broker,
  * which follows the spec's state machine. A test mocks `createRegbyClient`
  * to {@link FakeRegby.connect}, so every client the app creates keeps the
- * options the app gave it and runs over this network instead of sockets.
+ * options the app gave it, broker key included, and runs over this network
+ * instead of sockets. The test lists the fake broker's key under the broker's
+ * NIP-05 names (`stubNip05`), so the app reaches it only by looking it up.
  */
 import { CODE_LENGTH } from '@regby/sdk';
 import type { createRegbyClient, RegbyClient, RegbyClientOptions } from '@regby/sdk/client';
@@ -25,7 +27,7 @@ export interface FakeRegby {
   broker: FakeBroker;
   /** Every client the app created, oldest first. */
   appClients: AppClient[];
-  /** Stands in for `createRegbyClient`: the app's options, on this network and broker. */
+  /** Stands in for `createRegbyClient`: the app's options, on this network. */
   connect(options: RegbyClientOptions): RegbyClient;
   /** Another party, outside the page, over NIP-17: the merchant a customer redeems from, or a customer. */
   peer(): RegbyClient;
@@ -57,7 +59,7 @@ export async function startFakeRegby(createReal: typeof createRegbyClient): Prom
   };
 
   const connect = (options: RegbyClientOptions): RegbyClient => {
-    const client = createReal({ ...options, broker: { ...options.broker, pubkey: broker.pubkey }, pool: pool() });
+    const client = createReal({ ...options, pool: pool() });
     const record: AppClient = { options, client, closed: false };
     const close = client.close.bind(client);
     client.close = () => {

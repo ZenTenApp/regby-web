@@ -3,8 +3,8 @@
  *
  * The whole app over the SDK's memory relays and fake broker: login, both
  * roles, both envelopes, and the parties on the other side of each code. The
- * app builds its clients itself; only the transport and the broker's key are
- * swapped (see `test/fake-regby.ts`).
+ * app builds its clients itself; only the transport is swapped, and both of
+ * the broker's NIP-05 names list the fake broker (see `test/fake-regby.ts`).
  */
 import { MAX_EXPIRY_SECONDS, GIFT_WRAP_KIND, NIP04_KIND, tagValue } from '@regby/sdk';
 import type { RegbyClient, RegbyClientOptions } from '@regby/sdk/client';
@@ -13,11 +13,12 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { REGBY_RELAYS } from '@/config/regby';
+import { REGBY_BROKER_LABEL, REGBY_BROKER_SOURCES, REGBY_RELAYS } from '@/config/regby';
 import { delay } from '@/lib/delay';
 import { shortNpub } from '@/lib/npub';
 import { REGBY_ERROR_TEXT } from '@/services/regby/errors';
 import { codeBox, codeBoxValues } from '@/test/dom';
+import { stubNip05, stubNip05Names } from '@/test/nip05';
 import { startFakeRegby, type FakeRegby } from '@/test/fake-regby';
 import { fakeExtension, installExtension } from '@/test/nip07';
 
@@ -38,10 +39,15 @@ configure({ asyncUtilTimeout: 4_000 });
 
 let regby: FakeRegby;
 
+// A test build has no profile source: both names must agree.
+const BROKER_NAMES = REGBY_BROKER_SOURCES.flatMap((source) => (source.kind === 'nip05' ? [source.address] : []));
+const [FIRST_NAME = '', SECOND_NAME = ''] = BROKER_NAMES;
+
 beforeEach(async () => {
   const actual = await vi.importActual<typeof import('@regby/sdk/client')>('@regby/sdk/client');
   regby = await startFakeRegby(actual.createRegbyClient);
   sdk.connect = regby.connect;
+  stubNip05(BROKER_NAMES, regby.broker.pubkey);
 });
 
 afterEach(() => {
@@ -426,5 +432,48 @@ describe('App: identity', () => {
     expect(screen.getByText('Select DEMO mode')).toBeTruthy();
     await pickRole(user, 'Customer');
     expect(lastAppClient().options.signer.pubkey).toMatch(/^[0-9a-f]{64}$/);
+  });
+});
+
+describe('App: broker', () => {
+  const brokerStatus = () => document.querySelector('.broker-id')?.getAttribute('data-status');
+  const rolesLocked = () =>
+    ['Merchant Role', 'Customer Role'].map((name) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled);
+
+  it('talks to the key both names list, looked up once per page load', async () => {
+    regby.queueCodes('12345678');
+    const fetchMock = stubNip05(BROKER_NAMES, regby.broker.pubkey);
+    const user = renderApp();
+    expect(BROKER_NAMES).toEqual(['regby@regby.org', 'regby@nostr.box']);
+    expect(brokerStatus()).toBe('resolving');
+    await pickRole(user, 'Merchant');
+    // StrictMode's two effect runs, each asking both names; the first run is aborted.
+    const asked = fetchMock.mock.calls.length;
+    await generate(user, 'hello', '12345678');
+    expect(lastAppClient().options.broker.pubkey).toBe(regby.broker.pubkey);
+    await back(user);
+    await back(user);
+    expect(brokerStatus()).toBe('resolved');
+    expect(fetchMock).toHaveBeenCalledTimes(asked);
+  });
+
+  it('blocks with a warning when the second name lists another key', async () => {
+    stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey, [SECOND_NAME]: 'cd'.repeat(32) });
+    renderApp();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      `Broker keys do not match (${FIRST_NAME}, ${SECOND_NAME}). ReGBY is blocked.`,
+    );
+    expect(rolesLocked()).toEqual([true, true]);
+    expect(regby.appClients).toEqual([]);
+  });
+
+  it('stops when a lookup fails: no key, no role, no client', async () => {
+    stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey });
+    renderApp();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      `Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`,
+    );
+    expect(rolesLocked()).toEqual([true, true]);
+    expect(regby.appClients).toEqual([]);
   });
 });
