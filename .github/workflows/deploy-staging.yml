@@ -1,6 +1,6 @@
 name: Deploy ReGBY Web staging
 
-# Every push to `staging` builds against the staging broker (.env.staging) and
+# Every push to `staging` builds against the staging broker (`--mode staging`) and
 # uploads to https://nostr.box/regby-staging/ over SFTP. No release, tag or
 # changelog: those belong to main (deploy.yml), which publishes to GitHub Pages
 # instead. Secrets: DEPLOY_HOST, DEPLOY_USER, DEPLOY_SSH_KEY,

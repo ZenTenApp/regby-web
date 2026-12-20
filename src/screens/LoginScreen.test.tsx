@@ -5,7 +5,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import { REGBY_BROKER_LABEL } from '@/config/regby';
+import { REGBY_BROKER_LABEL, REGBY_BROKER_SOURCES } from '@/config/regby';
 import { npub, shortNpub } from '@/lib/npub';
 import type { LoginState } from '@/lib/use-login';
 import type { BrokerKey } from '@regby/sdk/broker-key';
@@ -15,13 +15,10 @@ import { LoginScreen } from './LoginScreen';
 
 const DEMO: LoginState = { status: 'ready', signer: generateLocalSigner(), source: 'demo', notice: null };
 
+// The test build's own sources, so the card's texts read as one broker's.
+const [FIRST = '', SECOND = '', ALICE = ''] = REGBY_BROKER_SOURCES.map((source) => source.label);
 const BROKER_KEY = 'ab'.repeat(32);
-const RESOLVED: BrokerKey = {
-  status: 'resolved',
-  pubkey: BROKER_KEY,
-  by: ['regby@regby.org', 'regby@nostr.box', 'Alice for ReGBY'],
-  against: [],
-};
+const RESOLVED: BrokerKey = { status: 'resolved', pubkey: BROKER_KEY, by: [FIRST, SECOND, ALICE], against: [] };
 
 function renderLogin(login: LoginState, envelope: Envelope = 'nip17', broker: BrokerKey = RESOLVED) {
   const props = { onEnvelope: vi.fn(), onRole: vi.fn(), onSkipExtension: vi.fn() };
@@ -101,16 +98,16 @@ describe('LoginScreen', () => {
     const broker = query('.broker-id');
     expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL}`);
     expect(broker.getAttribute('title')).toBe(
-      `${npub(BROKER_KEY)}\nConfirmed by regby@regby.org, regby@nostr.box, Alice for ReGBY`,
+      `${npub(BROKER_KEY)}\nConfirmed by ${FIRST}, ${SECOND}, ${ALICE}`,
     );
     expect(broker.getAttribute('data-status')).toBe('resolved');
     expect(rolesLocked()).toEqual([false, false]);
   });
 
   it('warns of a source the others outvoted, and carries on', () => {
-    renderLogin(DEMO, 'nip17', { ...RESOLVED, by: ['regby@regby.org', 'Alice for ReGBY'], against: ['regby@nostr.box'] });
+    renderLogin(DEMO, 'nip17', { ...RESOLVED, by: [FIRST, ALICE], against: [SECOND] });
     const broker = query('.broker-id');
-    expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL} (regby@nostr.box names another key)`);
+    expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL} (${SECOND} names another key)`);
     expect(broker.getAttribute('data-status')).toBe('outvoted');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(rolesLocked()).toEqual([false, false]);
@@ -126,9 +123,9 @@ describe('LoginScreen', () => {
   });
 
   it('blocks on sources that disagree, with a warning', () => {
-    renderLogin(DEMO, 'nip17', { status: 'mismatch', sources: ['regby@regby.org', 'regby@nostr.box'] });
+    renderLogin(DEMO, 'nip17', { status: 'mismatch', sources: [FIRST, SECOND] });
     expect(screen.getByRole('alert').textContent).toBe(
-      'Broker keys do not match (regby@regby.org, regby@nostr.box). ReGBY is blocked.',
+      `Broker keys do not match (${FIRST}, ${SECOND}). ReGBY is blocked.`,
     );
     expect(query('.broker-id').getAttribute('data-status')).toBe('mismatch');
     expect(document.body.textContent).not.toContain('npub');

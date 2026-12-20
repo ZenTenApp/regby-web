@@ -39,7 +39,8 @@ configure({ asyncUtilTimeout: 4_000 });
 
 let regby: FakeRegby;
 
-// A test build has no profile source: both names must agree.
+// A test build asks staging's sources. Alice's relays are out of reach in
+// tests (test/setup.ts), so both names must agree.
 const BROKER_NAMES = REGBY_BROKER_SOURCES.flatMap((source) => (source.kind === 'nip05' ? [source.address] : []));
 const [FIRST_NAME = '', SECOND_NAME = ''] = BROKER_NAMES;
 
@@ -444,7 +445,7 @@ describe('App: broker', () => {
     regby.queueCodes('12345678');
     const fetchMock = stubNip05(BROKER_NAMES, regby.broker.pubkey);
     const user = renderApp();
-    expect(BROKER_NAMES).toEqual(['regby@regby.org', 'regby@nostr.box']);
+    expect(BROKER_NAMES).toEqual(['regby-staging@regby.org', 'regby-staging@nostr.box']);
     expect(brokerStatus()).toBe('resolving');
     await pickRole(user, 'Merchant');
     // StrictMode's two effect runs, each asking both names; the first run is aborted.

@@ -7,8 +7,9 @@
     <!--
       Strict CSP: the page holds a private key in memory, so nothing third-party
       may run. connect-src takes https://regby.org and https://nostr.box for
-      the broker's NIP-05 nostr.json (VITE_REGBY_BROKER_NIP05), read as data
-      only; the profile source's relays come in under wss:.
+      the broker's NIP-05 nostr.json (both brokers' names in
+      @regby/sdk/relays), read as data only; the profile source's relays come
+      in under wss:.
     -->
     <meta
       http-equiv="Content-Security-Policy"

@@ -15,13 +15,14 @@ directly, or types the code and gets the text back through the broker.
 - The broker is untrusted. Never render broker-supplied text except the
   redeemed content, and render that as plain text only (no HTML, no links).
 - The broker's key comes only from its sources, asked once per page load,
-  and is used once 2 of them name it (`config/broker-sources.ts`, looked up
-  by `@regby/sdk/broker-key`): the NIP-05 names in `VITE_REGBY_BROKER_NIP05`
-  (`regby@regby.org`, `regby@nostr.box`; staging `regby-staging@…`) plus the
-  `about` of the "Alice for ReGBY" profile for production or staging,
-  hardcoded in `@regby/sdk/relays` (none in development). Sources that
-  disagree with no quorum block the app with a warning; too few answers stop
-  it. Never pin, cache or fall back to a key.
+  and is used once 2 of them name it (looked up by `@regby/sdk/broker-key`).
+  The sources are the SDK's reference lists in `@regby/sdk/relays`, taken
+  whole by `config/regby.ts`, never from env: the production build asks
+  `regby@regby.org`, `regby@nostr.box` and the `about` of the "Alice for
+  ReGBY" profile; every other mode (staging, development, lan, test) asks
+  `regby-staging@regby.org`, `regby-staging@nostr.box` and "Alice for ReGBY
+  Staging". Sources that disagree with no quorum block the app with a
+  warning; too few answers stop it. Never pin, cache or fall back to a key.
 - The reply intent decides success or failure, never the content: a success
   may carry empty content.
 - Empty content is never encrypted, in either direction.

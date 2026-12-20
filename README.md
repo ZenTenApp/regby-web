@@ -30,8 +30,7 @@ they show the key's own npub, a different one.
 ```bash
 npm install
 npm run hooks:install    # once per clone: gitleaks scans each commit for secrets
-cp .env.example .env     # broker's NIP-05 names, production by default
-npm run dev              # http://localhost:5173
+npm run dev              # http://localhost:5173, against the staging broker
 npm run dev:lan          # https on the LAN, so Paste works on a phone
 ```
 
@@ -60,15 +59,16 @@ repacks both and refreshes `package-lock.json`. Once published, swap the
 Push to `main` runs [.github/workflows/deploy.yml](.github/workflows/deploy.yml):
 a `feat`/`fix` commit releases (semantic-release tags `vX.Y.Z`, writes
 `CHANGELOG.md`) and publishes `dist/` to GitHub Pages at
-https://demo.regby.org/; other commit types do nothing. The broker's NIP-05
-names come from `.env.production`; its key is looked up at page load and used
-once 2 of the names and the "Alice for ReGBY" profile agree.
+https://demo.regby.org/; other commit types do nothing. The production build
+asks the production broker's sources (`regby@regby.org`, `regby@nostr.box` and
+the "Alice for ReGBY" profile, from `@regby/sdk/relays`); its key is looked up
+at page load and used once 2 of them agree.
 
 Push to `staging` runs
 [.github/workflows/deploy-staging.yml](.github/workflows/deploy-staging.yml):
-every push builds with `npm run build:staging` (the staging broker's NIP-05
-names from `.env.staging`, two of which and the "Alice for ReGBY Staging"
-profile must agree, base path `/regby-staging/`) and uploads to
+every push builds with `npm run build:staging` (the staging broker's sources,
+`regby-staging@regby.org`, `regby-staging@nostr.box` and the "Alice for ReGBY
+Staging" profile, 2 of which must agree, base path `/regby-staging/`) and uploads to
 https://nostr.box/regby-staging/ through [scripts/deploy-sftp.sh](scripts/deploy-sftp.sh).
 No release or tag.
 
@@ -86,7 +86,7 @@ lacks on every deploy), `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`
 
 | path | role |
 | --- | --- |
-| `src/config/regby.ts`, `src/config/broker-sources.ts` | Broker's key sources and their quorum (looked up by `@regby/sdk/broker-key`), its clock skew, DM relays |
+| `src/config/regby.ts` | Broker's key sources by Vite mode (the SDK's reference lists, looked up by `@regby/sdk/broker-key`) and their quorum, its clock skew, DM relays |
 | `src/services/regby/` | The SDK client wired to that config, the envelope fallback, failure texts |
 | `src/services/keys/` | NIP-07 extension, SSH login, NIP-06 derivation |
 | `src/services/ssh/`, `src/services/worker/` | OpenSSH parsing and the bcrypt key worker, ported from `chat` |
