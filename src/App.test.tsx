@@ -17,7 +17,7 @@ import { REGBY_BROKER_LABEL, REGBY_BROKER_SOURCES, REGBY_RELAYS } from '@/config
 import { delay } from '@/lib/delay';
 import { shortNpub } from '@/lib/npub';
 import { REGBY_ERROR_TEXT } from '@/services/regby/errors';
-import { codeBox, codeBoxValues } from '@/test/dom';
+import { codeBox, codeBoxValues, query } from '@/test/dom';
 import { stubNip05, stubNip05Names } from '@/test/nip05';
 import { startFakeRegby, type FakeRegby } from '@/test/fake-regby';
 import { fakeExtension, installExtension } from '@/test/nip07';
@@ -39,9 +39,11 @@ configure({ asyncUtilTimeout: 4_000 });
 
 let regby: FakeRegby;
 
-// A test build asks staging's sources. Alice's relays are out of reach in
-// tests (test/setup.ts), so both names must agree.
+// A test build asks staging's sources. The guardian's relays are out of
+// reach in tests (test/setup.ts), so both names must agree, and the guardian
+// shows as a source that did not answer.
 const BROKER_NAMES = REGBY_BROKER_SOURCES.flatMap((source) => (source.kind === 'nip05' ? [source.address] : []));
+const GUARDIAN = REGBY_BROKER_SOURCES.find((source) => source.kind === 'profile')?.label ?? '';
 const [FIRST_NAME = '', SECOND_NAME = ''] = BROKER_NAMES;
 
 beforeEach(async () => {
@@ -454,7 +456,8 @@ describe('App: broker', () => {
     expect(lastAppClient().options.broker.pubkey).toBe(regby.broker.pubkey);
     await back(user);
     await back(user);
-    expect(brokerStatus()).toBe('resolved');
+    expect(brokerStatus()).toBe('warned');
+    expect(query('.broker-id').textContent).toBe(`Broker: ${REGBY_BROKER_LABEL} (${GUARDIAN} did not answer)`);
     expect(fetchMock).toHaveBeenCalledTimes(asked);
   });
 

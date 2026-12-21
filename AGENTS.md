@@ -18,11 +18,12 @@ directly, or types the code and gets the text back through the broker.
   and is used once 2 of them name it (looked up by `@regby/sdk/broker-key`).
   The sources are the SDK's reference lists in `@regby/sdk/relays`, taken
   whole by `config/regby.ts`, never from env: the production build asks
-  `regby@regby.org`, `regby@nostr.box` and the `about` of the "Alice for
-  ReGBY" profile; every other mode (staging, development, lan, test) asks
-  `regby-staging@regby.org`, `regby-staging@nostr.box` and "Alice for ReGBY
-  Staging". Sources that disagree with no quorum block the app with a
-  warning; too few answers stop it. Never pin, cache or fall back to a key.
+  `regby@regby.org`, `regby@nostr.box` and the `about` of the "regby
+  Guardian" profile; every other mode (staging, development, lan, test) asks
+  `regby-staging@regby.org`, `regby-staging@nostr.box` and "regby-staging
+  Guardian". A source the other 2 outvote, or one that does not answer while
+  2 agree, only warns. Sources that disagree with no quorum block the app with
+  a warning; too few answers stop it. Never pin, cache or fall back to a key.
 - The reply intent decides success or failure, never the content: a success
   may carry empty content.
 - Empty content is never encrypted, in either direction.

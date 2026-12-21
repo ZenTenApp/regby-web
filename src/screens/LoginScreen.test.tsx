@@ -16,9 +16,9 @@ import { LoginScreen } from './LoginScreen';
 const DEMO: LoginState = { status: 'ready', signer: generateLocalSigner(), source: 'demo', notice: null };
 
 // The test build's own sources, so the card's texts read as one broker's.
-const [FIRST = '', SECOND = '', ALICE = ''] = REGBY_BROKER_SOURCES.map((source) => source.label);
+const [FIRST = '', SECOND = '', GUARDIAN = ''] = REGBY_BROKER_SOURCES.map((source) => source.label);
 const BROKER_KEY = 'ab'.repeat(32);
-const RESOLVED: BrokerKey = { status: 'resolved', pubkey: BROKER_KEY, by: [FIRST, SECOND, ALICE], against: [] };
+const RESOLVED: BrokerKey = { status: 'resolved', pubkey: BROKER_KEY, by: [FIRST, SECOND, GUARDIAN], against: [], unanswered: [] };
 
 function renderLogin(login: LoginState, envelope: Envelope = 'nip17', broker: BrokerKey = RESOLVED) {
   const props = { onEnvelope: vi.fn(), onRole: vi.fn(), onSkipExtension: vi.fn() };
@@ -98,19 +98,31 @@ describe('LoginScreen', () => {
     const broker = query('.broker-id');
     expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL}`);
     expect(broker.getAttribute('title')).toBe(
-      `${npub(BROKER_KEY)}\nConfirmed by ${FIRST}, ${SECOND}, ${ALICE}`,
+      `${npub(BROKER_KEY)}\nConfirmed by ${FIRST}, ${SECOND}, ${GUARDIAN}`,
     );
     expect(broker.getAttribute('data-status')).toBe('resolved');
     expect(rolesLocked()).toEqual([false, false]);
   });
 
-  it('warns of a source the others outvoted, and carries on', () => {
-    renderLogin(DEMO, 'nip17', { ...RESOLVED, by: [FIRST, ALICE], against: [SECOND] });
+  it.each([
+    ['against', 'names another key'],
+    ['unanswered', 'did not answer'],
+  ] as const)('warns of a source in %s while the other two agree, and carries on', (list, says) => {
+    renderLogin(DEMO, 'nip17', { ...RESOLVED, by: [FIRST, GUARDIAN], [list]: [SECOND] });
     const broker = query('.broker-id');
-    expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL} (${SECOND} names another key)`);
-    expect(broker.getAttribute('data-status')).toBe('outvoted');
+    expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL} (${SECOND} ${says})`);
+    expect(broker.getAttribute('data-status')).toBe('warned');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(rolesLocked()).toEqual([false, false]);
+  });
+
+  // Three sources and a quorum of 2 leave room for one warning; a longer
+  // source list can carry both, and they read as one parenthesis.
+  it('joins both warnings for a longer source list', () => {
+    renderLogin(DEMO, 'nip17', { ...RESOLVED, by: [FIRST, GUARDIAN], against: [SECOND], unanswered: ['fourth'] });
+    expect(query('.broker-id').textContent).toBe(
+      `Broker: ${REGBY_BROKER_LABEL} (${SECOND} names another key; fourth did not answer)`,
+    );
   });
 
   it('holds the roles while the broker is looked up', () => {

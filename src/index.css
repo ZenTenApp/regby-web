@@ -406,7 +406,7 @@ textarea {
   color: var(--success);
 }
 
-.broker-id[data-status='outvoted'] svg {
+.broker-id[data-status='warned'] svg {
   color: var(--warning);
 }
 

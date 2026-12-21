@@ -61,14 +61,14 @@ a `feat`/`fix` commit releases (semantic-release tags `vX.Y.Z`, writes
 `CHANGELOG.md`) and publishes `dist/` to GitHub Pages at
 https://demo.regby.org/; other commit types do nothing. The production build
 asks the production broker's sources (`regby@regby.org`, `regby@nostr.box` and
-the "Alice for ReGBY" profile, from `@regby/sdk/relays`); its key is looked up
+the "regby Guardian" profile, from `@regby/sdk/relays`); its key is looked up
 at page load and used once 2 of them agree.
 
 Push to `staging` runs
 [.github/workflows/deploy-staging.yml](.github/workflows/deploy-staging.yml):
 every push builds with `npm run build:staging` (the staging broker's sources,
-`regby-staging@regby.org`, `regby-staging@nostr.box` and the "Alice for ReGBY
-Staging" profile, 2 of which must agree, base path `/regby-staging/`) and uploads to
+`regby-staging@regby.org`, `regby-staging@nostr.box` and the "regby-staging
+Guardian" profile, 2 of which must agree, base path `/regby-staging/`) and uploads to
 https://nostr.box/regby-staging/ through [scripts/deploy-sftp.sh](scripts/deploy-sftp.sh).
 No release or tag.
 
