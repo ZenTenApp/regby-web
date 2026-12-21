@@ -100,3 +100,9 @@ lacks on every deploy), `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`
 | `src/services/keys/` | NIP-07 extension, SSH login, NIP-06 derivation |
 | `src/services/ssh/`, `src/services/worker/` | OpenSSH parsing and the bcrypt key worker, ported from `chat` |
 | `src/screens/` | One file per screen; `src/App.tsx` holds the flow |
+
+## License
+
+The code is released under the [MIT License](LICENSE).
+The ReGBY™ name and logo are trademarks of ZenTen and are not covered by the MIT License.
+See [TRADEMARKS.md](TRADEMARKS.md).
