@@ -16,6 +16,15 @@ no extension, the page uses a throwaway demo key for this tab. The user then
 picks NIP-17 (default) or NIP-04 and a role. The key lasts as long as the
 page: Back to the role choice does not ask the extension again.
 
+When the broker's key cannot be verified, or one of its sources is wrong or
+silent, the page tells the broker's operator: a NIP-17 message from the user's
+key to the "regby Guardian" profile, or "regby-staging Guardian" from any
+build but production's. The login screen says so. The relays must take an
+`expiration` 10 days out for Guardian, past their 72 h cap, or they refuse it.
+Errors met inside a role (relays, broker, signer, a conflict, a text mismatch)
+are not reported for now; `REPORT_ROLE_ERRORS` in `src/config/regby.ts` turns
+that on. No report ever holds the text, the code or anyone else's npub.
+
 The login with a passphrase-protected Ed25519 OpenSSH key (`SshKeyScreen`)
 stays in the code but is not offered on the login screen. The SSH key uses
 the same derivation as `chat` and `usdt-pay`; its passphrase is the only
@@ -86,8 +95,8 @@ lacks on every deploy), `DEPLOY_SSH_KEY`, `DEPLOY_KNOWN_HOSTS`
 
 | path | role |
 | --- | --- |
-| `src/config/regby.ts` | Broker's key sources by Vite mode (the SDK's reference lists, looked up by `@regby/sdk/broker-key`) and their quorum, its clock skew, DM relays |
-| `src/services/regby/` | The SDK client wired to that config, the envelope fallback, failure texts |
+| `src/config/regby.ts` | Broker's key sources by Vite mode (the SDK's reference lists, looked up by `@regby/sdk/broker-key`) and their quorum, its Guardian, its clock skew, DM relays |
+| `src/services/regby/` | The SDK client and Guardian reporter wired to that config, the envelope fallback, failure texts |
 | `src/services/keys/` | NIP-07 extension, SSH login, NIP-06 derivation |
 | `src/services/ssh/`, `src/services/worker/` | OpenSSH parsing and the bcrypt key worker, ported from `chat` |
 | `src/screens/` | One file per screen; `src/App.tsx` holds the flow |

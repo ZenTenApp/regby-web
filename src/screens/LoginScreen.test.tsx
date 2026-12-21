@@ -140,7 +140,7 @@ describe('LoginScreen', () => {
       `Broker keys do not match (${FIRST}, ${SECOND}). ReGBY is blocked.`,
     );
     expect(query('.broker-id').getAttribute('data-status')).toBe('mismatch');
-    expect(document.body.textContent).not.toContain('npub');
+    expect(document.body.textContent).not.toContain('npub1');
     expect(rolesLocked()).toEqual([true, true]);
   });
 
@@ -149,7 +149,7 @@ describe('LoginScreen', () => {
     expect(screen.getByRole('alert').textContent).toBe(
       `Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`,
     );
-    expect(document.body.textContent).not.toContain('npub');
+    expect(document.body.textContent).not.toContain('npub1');
     expect(rolesLocked()).toEqual([true, true]);
   });
 

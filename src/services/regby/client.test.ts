@@ -1,10 +1,11 @@
 import { createRegbyClient, type RegbyClient } from '@regby/sdk/client';
+import { createGuardianReporter, type GuardianReporter } from '@regby/sdk/guardian';
 import { generateLocalSigner, type RegbySigner } from '@regby/sdk/signers';
 import { describe, expect, it, vi } from 'vitest';
 
-import { CLIENT_NAME, REGBY_CLOCK_SKEW_SECONDS, REGBY_RELAYS } from '@/config/regby';
+import { CLIENT_NAME, REGBY_CLOCK_SKEW_SECONDS, REGBY_GUARDIAN, REGBY_RELAYS } from '@/config/regby';
 
-import { createClient, envelopeCipher, relaysFor, usableEnvelope } from './client';
+import { createClient, createReporter, envelopeCipher, relaysFor, usableEnvelope } from './client';
 
 // Only the options the app hands the SDK are under test here; App.test.tsx
 // runs real clients against the SDK's memory relays and fake broker.
@@ -12,6 +13,10 @@ vi.mock('@regby/sdk/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@regby/sdk/client')>()),
   createRegbyClient: vi.fn(() => ({ pubkey: 'stub' }) as unknown as RegbyClient),
 }));
+
+const REPORTER: GuardianReporter = { report: () => undefined, close: () => undefined };
+
+vi.mock('@regby/sdk/guardian', () => ({ createGuardianReporter: vi.fn(() => REPORTER) }));
 
 /** An extension signer that exposes only one cipher, as some do. */
 function onlyCipher(which: 'nip04' | 'nip44'): RegbySigner {
@@ -56,10 +61,11 @@ describe('relaysFor', () => {
 });
 
 describe('createClient', () => {
+  // No reporter among the options: Guardian hears of the broker's key alone.
   it.each(['nip04', 'nip17'] as const)('wires a %s client to this deployment and the resolved broker', (envelope) => {
     const signer = generateLocalSigner();
     const broker = 'ab'.repeat(32);
-    const client = createClient(signer, envelope, broker);
+    const client = createClient(signer, envelope, broker, REPORTER);
     expect(createRegbyClient).toHaveBeenLastCalledWith({
       signer,
       envelope,
@@ -68,5 +74,19 @@ describe('createClient', () => {
       clientName: CLIENT_NAME,
     });
     expect(client).toBe(vi.mocked(createRegbyClient).mock.results.at(-1)?.value);
+  });
+});
+
+describe('createReporter', () => {
+  it("reports to this build's Guardian, over the relays that take gift wraps", () => {
+    const signer = generateLocalSigner();
+    expect(createReporter(signer)).toBe(REPORTER);
+    expect(createGuardianReporter).toHaveBeenLastCalledWith({
+      signer,
+      guardian: REGBY_GUARDIAN,
+      relays: relaysFor('nip17'),
+      clientName: CLIENT_NAME,
+      appVersion: __APP_VERSION__,
+    });
   });
 });

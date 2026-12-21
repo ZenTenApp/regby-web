@@ -18,6 +18,7 @@ import { ROLES, ROLE_ORDER, type Role } from '@/components/roles';
 import { shortNpub } from '@/lib/npub';
 import { readySigner, type LoginState } from '@/lib/use-login';
 import type { BrokerKey } from '@regby/sdk/broker-key';
+import { REPORT_ROLE_ERRORS } from '@/config/regby';
 import { envelopeCipher } from '@/services/regby/client';
 
 const ENVELOPES: Record<Envelope, LabelledIcon> = {
@@ -101,6 +102,9 @@ export function LoginScreen({ login, envelope, onEnvelope, onRole, onSkipExtensi
       {login.status === 'ready' && login.notice !== null && <p className="note">{login.notice}</p>}
       <div className="spacer" />
       <BrokerId broker={broker} />
+      <p className="report-notice">
+        {REPORT_ROLE_ERRORS ? 'Errors' : 'Broker key problems'} are reported to ReGBY with your npub.
+      </p>
     </Page>
   );
 }

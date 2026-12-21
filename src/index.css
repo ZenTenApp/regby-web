@@ -419,6 +419,14 @@ textarea {
   text-align: center;
 }
 
+/* What is reported, and as whom: the last line of the login card. */
+.report-notice {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: var(--text-2xs);
+  text-align: center;
+}
+
 /* "Select DEMO mode", or who is signed in. Figma: 62 px under the hint and
    41 px over the first role button, giving way first on a short card. */
 .login-heading {

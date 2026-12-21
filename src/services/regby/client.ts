@@ -8,8 +8,9 @@
  * decided here, before a client exists.
  */
 import { createRegbyClient, type Cipher, type Envelope, type RegbyClient, type RegbySigner } from '@regby/sdk/client';
+import { createGuardianReporter, type GuardianReporter, type IncidentReporter } from '@regby/sdk/guardian';
 
-import { CLIENT_NAME, REGBY_CLOCK_SKEW_SECONDS, REGBY_RELAYS } from '@/config/regby';
+import { CLIENT_NAME, REGBY_CLOCK_SKEW_SECONDS, REGBY_GUARDIAN, REGBY_RELAYS, REPORT_ROLE_ERRORS } from '@/config/regby';
 
 /** The signer's cipher for `envelope`, or null when it lacks it: NIP-17 seals with NIP-44. */
 export function envelopeCipher(signer: RegbySigner, envelope: Envelope): Cipher | null {
@@ -30,11 +31,32 @@ export function relaysFor(envelope: Envelope): string[] {
   return REGBY_RELAYS.filter((relay) => envelope === 'nip04' || relay.nip17).map((relay) => relay.url);
 }
 
+/** Tells Guardian, as `signer`, what goes wrong in front of the user. One per
+ *  identity rather than per client: a broker key warning comes before there
+ *  is a client, and leaving a role closes the client with a report maybe
+ *  still on its way. Reports are gift wraps whatever envelope the user picked. */
+export function createReporter(signer: RegbySigner): GuardianReporter {
+  return createGuardianReporter({
+    signer,
+    guardian: REGBY_GUARDIAN,
+    relays: relaysFor('nip17'),
+    clientName: CLIENT_NAME,
+    appVersion: __APP_VERSION__,
+  });
+}
+
 /** A client for `signer` speaking `envelope`, which must be one it can (see
- *  `usableEnvelope`), to the broker at `brokerPubkey`, as its sources agreed. */
-export function createClient(signer: RegbySigner, envelope: Envelope, brokerPubkey: string): RegbyClient {
+ *  `usableEnvelope`), to the broker at `brokerPubkey`, as its sources agreed.
+ *  It tells `reporter` what it runs into only while `REPORT_ROLE_ERRORS` is on. */
+export function createClient(
+  signer: RegbySigner,
+  envelope: Envelope,
+  brokerPubkey: string,
+  reporter: IncidentReporter,
+): RegbyClient {
   return createRegbyClient({
     signer,
+    ...(REPORT_ROLE_ERRORS ? { reporter } : {}),
     envelope,
     broker: { pubkey: brokerPubkey, clockSkewSeconds: REGBY_CLOCK_SKEW_SECONDS },
     relays: relaysFor(envelope),

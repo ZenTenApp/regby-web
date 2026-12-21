@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 
-import { REGBY_BROKER_SOURCES as PRODUCTION_SOURCES, REGBY_STAGING_BROKER_SOURCES } from '@regby/sdk/relays';
+import {
+  REGBY_BROKER_SOURCES as PRODUCTION_SOURCES,
+  REGBY_GUARDIAN as PRODUCTION_GUARDIAN,
+  REGBY_STAGING_BROKER_SOURCES,
+  REGBY_STAGING_GUARDIAN,
+} from '@regby/sdk/relays';
 import { NIP05_REGEX } from 'nostr-tools/nip05';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -12,16 +17,18 @@ async function loadIn(mode: string) {
 }
 
 describe('config/regby', () => {
-  it("asks production's sources only in the production build", async () => {
+  it("asks production's sources, and reports to its Guardian, only in the production build", async () => {
     const config = await loadIn('production');
     expect(config.REGBY_BROKER_SOURCES).toEqual(PRODUCTION_SOURCES);
     expect(config.REGBY_BROKER_LABEL).toBe('regby@regby.org');
+    expect(config.REGBY_GUARDIAN).toBe(PRODUCTION_GUARDIAN);
   });
 
-  it.each(['staging', 'development', 'lan', 'test'])("asks staging's sources in %s mode", async (mode) => {
+  it.each(['staging', 'development', 'lan', 'test'])("asks staging's sources, and reports to its Guardian, in %s mode", async (mode) => {
     const config = await loadIn(mode);
     expect(config.REGBY_BROKER_SOURCES).toEqual(REGBY_STAGING_BROKER_SOURCES);
     expect(config.REGBY_BROKER_LABEL).toBe('regby-staging@regby.org');
+    expect(config.REGBY_GUARDIAN).toBe(REGBY_STAGING_GUARDIAN);
   });
 });
 

@@ -4,11 +4,20 @@
  * which follows the spec's state machine. A test mocks `createRegbyClient`
  * to {@link FakeRegby.connect}, so every client the app creates keeps the
  * options the app gave it, broker key included, and runs over this network
- * instead of sockets. The test lists the fake broker's key under the broker's
- * NIP-05 names (`stubNip05`), so the app reaches it only by looking it up.
+ * instead of sockets. `createGuardianReporter` is mocked to
+ * {@link FakeRegby.connectReporter} the same way, with a Guardian whose key
+ * the test holds, so it can read what the app reported. The test lists the
+ * fake broker's key under the broker's NIP-05 names (`stubNip05`), so the app
+ * reaches it only by looking it up.
  */
-import { CODE_LENGTH } from '@regby/sdk';
+import { CODE_LENGTH, openWrap, type ChatMessage } from '@regby/sdk';
 import type { createRegbyClient, RegbyClient, RegbyClientOptions } from '@regby/sdk/client';
+import {
+  DEFAULT_REPORT_EXPIRY_SECONDS,
+  type createGuardianReporter,
+  type GuardianReporter,
+  type GuardianReporterOptions,
+} from '@regby/sdk/guardian';
 import { generateLocalSigner } from '@regby/sdk/signers';
 import { createFakeBroker, createMemoryNetwork, type FakeBroker, type MemoryNetwork, type MemoryPool } from '@regby/sdk/testing';
 
@@ -29,6 +38,12 @@ export interface FakeRegby {
   appClients: AppClient[];
   /** Stands in for `createRegbyClient`: the app's options, on this network. */
   connect(options: RegbyClientOptions): RegbyClient;
+  /** Stands in for `createGuardianReporter`: the app's options, on this network, to a Guardian that can be read. */
+  connectReporter(options: GuardianReporterOptions): GuardianReporter;
+  /** The stand-in Guardian's pubkey: a wrap to it is a report. */
+  testGuardianPubkey: string;
+  /** What the app reported, oldest first. */
+  reports(): Promise<ChatMessage[]>;
   /** Another party, outside the page, over NIP-17: the merchant a customer redeems from, or a customer. */
   peer(): RegbyClient;
   /** Codes the broker issues next, in order; random after. */
@@ -36,9 +51,19 @@ export interface FakeRegby {
   dispose(): void;
 }
 
-export async function startFakeRegby(createReal: typeof createRegbyClient): Promise<FakeRegby> {
+/** The SDK's own factories, unmocked. */
+export interface RealSdk {
+  createRegbyClient: typeof createRegbyClient;
+  createGuardianReporter: typeof createGuardianReporter;
+}
+
+export async function startFakeRegby(real: RealSdk): Promise<FakeRegby> {
   const network = createMemoryNetwork({
-    relays: REGBY_RELAYS.map((relay) => ({ url: relay.url, acceptsGiftWraps: relay.nip17 })),
+    relays: REGBY_RELAYS.map((relay) => ({
+      url: relay.url,
+      acceptsGiftWraps: relay.nip17,
+      maxExpirySeconds: DEFAULT_REPORT_EXPIRY_SECONDS,
+    })),
   });
   const queued: string[] = [];
   const broker = createFakeBroker({
@@ -51,6 +76,9 @@ export async function startFakeRegby(createReal: typeof createRegbyClient): Prom
   const pools: MemoryPool[] = [];
   const peers: RegbyClient[] = [];
   const appClients: AppClient[] = [];
+  // Stands in for the real Guardian, whose key no test may hold: reports are encrypted to it.
+  const testGuardian = generateLocalSigner();
+  const reporters: GuardianReporter[] = [];
 
   const pool = (): MemoryPool => {
     const created = network.pool();
@@ -59,7 +87,7 @@ export async function startFakeRegby(createReal: typeof createRegbyClient): Prom
   };
 
   const connect = (options: RegbyClientOptions): RegbyClient => {
-    const client = createReal({ ...options, pool: pool() });
+    const client = real.createRegbyClient({ ...options, pool: pool() });
     const record: AppClient = { options, client, closed: false };
     const close = client.close.bind(client);
     client.close = () => {
@@ -70,8 +98,27 @@ export async function startFakeRegby(createReal: typeof createRegbyClient): Prom
     return client;
   };
 
+  const connectReporter = (options: GuardianReporterOptions): GuardianReporter => {
+    const reporter = real.createGuardianReporter({
+      ...options,
+      guardian: testGuardian.pubkey,
+      createPool: () => network.pool(),
+    });
+    reporters.push(reporter);
+    return reporter;
+  };
+
+  const reports = async (): Promise<ChatMessage[]> => {
+    const events = relaysFor('nip17').flatMap((url) => [...network.relay(url).events()]);
+    const opened = await Promise.all(
+      events.map((wrap) => openWrap(testGuardian.nip44, wrap, { recipient: testGuardian.pubkey, sender: null })),
+    );
+    // Each report is on both relays.
+    return [...new Map(opened.flatMap((message) => (message === null ? [] : [[message.id, message]]))).values()];
+  };
+
   const peer = (): RegbyClient => {
-    const client = createReal({
+    const client = real.createRegbyClient({
       signer: generateLocalSigner(),
       envelope: 'nip17',
       broker: { pubkey: broker.pubkey, clockSkewSeconds: REGBY_CLOCK_SKEW_SECONDS },
@@ -88,9 +135,13 @@ export async function startFakeRegby(createReal: typeof createRegbyClient): Prom
     broker,
     appClients,
     connect,
+    connectReporter,
+    testGuardianPubkey: testGuardian.pubkey,
+    reports,
     peer,
     queueCodes: (...codes) => queued.push(...codes),
     dispose: () => {
+      for (const reporter of reporters) reporter.close();
       for (const client of peers) client.close();
       for (const { client } of appClients) client.close();
       broker.stop();

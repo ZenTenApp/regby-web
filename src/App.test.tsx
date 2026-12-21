@@ -6,8 +6,9 @@
  * app builds its clients itself; only the transport is swapped, and both of
  * the broker's NIP-05 names list the fake broker (see `test/fake-regby.ts`).
  */
-import { MAX_EXPIRY_SECONDS, GIFT_WRAP_KIND, NIP04_KIND, tagValue } from '@regby/sdk';
+import { MAX_EXPIRY_SECONDS, GIFT_WRAP_KIND, NIP04_KIND, hasTag, tagValue } from '@regby/sdk';
 import type { RegbyClient, RegbyClientOptions } from '@regby/sdk/client';
+import { DEFAULT_REPORT_EXPIRY_SECONDS, type GuardianReporter, type GuardianReporterOptions } from '@regby/sdk/guardian';
 import { cleanup, configure, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { StrictMode } from 'react';
@@ -24,13 +25,33 @@ import { fakeExtension, installExtension } from '@/test/nip07';
 
 import { App } from './App';
 
-const sdk = vi.hoisted(() => ({ connect: null as ((options: RegbyClientOptions) => RegbyClient) | null }));
+const config = vi.hoisted(() => ({ reportRoleErrors: false }));
+
+vi.mock('@/config/regby', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/config/regby')>()),
+  get REPORT_ROLE_ERRORS() {
+    return config.reportRoleErrors;
+  },
+}));
+
+const sdk = vi.hoisted(() => ({
+  connect: null as ((options: RegbyClientOptions) => RegbyClient) | null,
+  connectReporter: null as ((options: GuardianReporterOptions) => GuardianReporter) | null,
+}));
 
 vi.mock('@regby/sdk/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@regby/sdk/client')>()),
   createRegbyClient: (options: RegbyClientOptions) => {
     if (sdk.connect === null) throw new Error('no fake ReGBY network');
     return sdk.connect(options);
+  },
+}));
+
+vi.mock('@regby/sdk/guardian', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@regby/sdk/guardian')>()),
+  createGuardianReporter: (options: GuardianReporterOptions) => {
+    if (sdk.connectReporter === null) throw new Error('no fake ReGBY network');
+    return sdk.connectReporter(options);
   },
 }));
 
@@ -47,9 +68,12 @@ const GUARDIAN = REGBY_BROKER_SOURCES.find((source) => source.kind === 'profile'
 const [FIRST_NAME = '', SECOND_NAME = ''] = BROKER_NAMES;
 
 beforeEach(async () => {
-  const actual = await vi.importActual<typeof import('@regby/sdk/client')>('@regby/sdk/client');
-  regby = await startFakeRegby(actual.createRegbyClient);
+  const { createRegbyClient } = await vi.importActual<typeof import('@regby/sdk/client')>('@regby/sdk/client');
+  const { createGuardianReporter } =
+    await vi.importActual<typeof import('@regby/sdk/guardian')>('@regby/sdk/guardian');
+  regby = await startFakeRegby({ createRegbyClient, createGuardianReporter });
   sdk.connect = regby.connect;
+  sdk.connectReporter = regby.connectReporter;
   stubNip05(BROKER_NAMES, regby.broker.pubkey);
 });
 
@@ -57,6 +81,8 @@ afterEach(() => {
   cleanup();
   regby.dispose();
   sdk.connect = null;
+  sdk.connectReporter = null;
+  config.reportRoleErrors = false;
 });
 
 function renderApp(): UserEvent {
@@ -357,7 +383,7 @@ describe('App: envelopes and relays', () => {
     expect(dm3.some((event) => event.kind === NIP04_KIND && event.pubkey === client.pubkey)).toBe(true);
   });
 
-  it('tags every request with the client name and an expiration within 72 h', async () => {
+  it('tags every event with the client name, and an expiration within 72 h, or 10 days for a report', async () => {
     regby.queueCodes('12345678');
     const user = renderApp();
     await pickEnvelope(user, 'NIP-04');
@@ -375,13 +401,14 @@ describe('App: envelopes and relays', () => {
     const names = new Set(events.map((event) => tagValue(event.tags, 'client')));
     expect([...names].sort()).toEqual(['regby-middleware', 'regby-web']);
     const mine = events.filter((event) => tagValue(event.tags, 'client') === 'regby-web');
-    // The merchant's kind 4 request; the customer's gift wrap and its sender copy.
+    // The merchant's kind 4 request; the customer's gift wrap and its sender copy; the report of a silent source.
     expect(new Set(mine.map((event) => event.kind))).toEqual(new Set([NIP04_KIND, GIFT_WRAP_KIND]));
     const now = Math.floor(Date.now() / 1000);
     for (const event of mine) {
       const expiration = Number(tagValue(event.tags, 'expiration'));
       expect(expiration).toBeGreaterThan(now);
-      expect(expiration).toBeLessThanOrEqual(now + MAX_EXPIRY_SECONDS);
+      const isReport = hasTag(event.tags, 'p', regby.testGuardianPubkey);
+      expect(expiration).toBeLessThanOrEqual(now + (isReport ? DEFAULT_REPORT_EXPIRY_SECONDS : MAX_EXPIRY_SECONDS));
     }
   });
 });
@@ -479,5 +506,87 @@ describe('App: broker', () => {
     );
     expect(rolesLocked()).toEqual([true, true]);
     expect(regby.appClients).toEqual([]);
+  });
+});
+
+/** The reports so far that open with `headline`, once there is one. */
+const reported = (headline: string) =>
+  waitFor(async () => {
+    const found = (await regby.reports()).filter((report) => report.content.startsWith(headline));
+    expect(found).not.toEqual([]);
+    return found;
+  });
+
+describe('App: reports to Guardian', () => {
+  it('reports a silent broker source before any role is picked, once', async () => {
+    renderApp();
+    const [report, ...rest] = await reported('broker key: ');
+    expect(report?.content).toContain(`did not answer: ${GUARDIAN}`);
+    expect(rest).toEqual([]);
+    expect(regby.appClients).toEqual([]);
+  });
+
+  it('reports a broker key that blocks the page', async () => {
+    stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey, [SECOND_NAME]: 'cd'.repeat(32) });
+    renderApp();
+    const [report] = await reported('broker key: the sources do not match');
+    expect(report?.content).toContain(`sources: ${FIRST_NAME}, ${SECOND_NAME}`);
+  });
+
+  it('reports no error met in a role', async () => {
+    regby.broker.setBusy(true);
+    const user = renderApp();
+    await reported('broker key: ');
+    await pickRole(user, 'Merchant');
+    await user.type(field(), 'hello');
+    await user.click(screen.getByRole('button', { name: 'Generate Code' }));
+    await screen.findByText(REGBY_ERROR_TEXT.regby_code_busy);
+    expect(lastAppClient().options.reporter).toBeUndefined();
+    expect(await regby.reports()).toHaveLength(1);
+  });
+
+  it('says on the login screen what is reported', () => {
+    renderApp();
+    expect(query('.report-notice').textContent).toBe('Broker key problems are reported to ReGBY with your npub.');
+  });
+});
+
+// Off in every build for now; kept working for when it is wanted.
+describe('App: reports to Guardian, role errors switched on', () => {
+  beforeEach(() => {
+    config.reportRoleErrors = true;
+  });
+
+  it('reports an error as the user, even once the role is left, and without the text', async () => {
+    regby.broker.setBusy(true);
+    const extension = fakeExtension();
+    installExtension(extension.provider);
+    const user = renderApp();
+    await pickRole(user, 'Merchant');
+    await user.type(field(), 'Wi-Fi: hunter2');
+    await user.click(screen.getByRole('button', { name: 'Generate Code' }));
+    await screen.findByText(REGBY_ERROR_TEXT.regby_code_busy);
+    await back(user);
+    expect(lastAppClient().closed).toBe(true);
+    const [report] = await reported('error: regby_code_busy');
+    expect(report?.pubkey).toBe(extension.signer.pubkey);
+    expect(report?.content).toContain('during: request');
+    expect(report?.content).not.toContain('hunter2');
+  });
+
+  it('reports a conflict, without the code', async () => {
+    regby.queueCodes('12345678');
+    const user = renderApp();
+    await pickRole(user, 'Merchant');
+    await generate(user, 'hello', '12345678');
+    await regby.peer().redeem('12345678');
+    await expect(regby.peer().redeem('12345678')).rejects.toMatchObject({ reason: 'regby_code_already_redeemed' });
+    const [report] = await reported('conflict: ');
+    expect(report?.content).not.toContain('12345678');
+  });
+
+  it('says so on the login screen', () => {
+    renderApp();
+    expect(query('.report-notice').textContent).toBe('Errors are reported to ReGBY with your npub.');
   });
 });
