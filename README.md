@@ -19,8 +19,8 @@ page: Back to the role choice does not ask the extension again.
 When the broker's key cannot be verified, or one of its sources is wrong or
 silent, the page tells the broker's operator: a NIP-17 message from the user's
 key to the "regby Guardian" profile, or "regby-staging Guardian" from any
-build but production's. The login screen says so. The relays must take an
-`expiration` 10 days out for Guardian, past their 72 h cap, or they refuse it.
+build but production's. The login screen says so. Relays keep the message for
+10 days.
 Errors met inside a role (relays, broker, signer, a conflict, a text mismatch)
 are not reported for now; `REPORT_ROLE_ERRORS` in `src/config/regby.ts` turns
 that on. No report ever holds the text, the code or anyone else's npub.
