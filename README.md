@@ -17,13 +17,16 @@ picks NIP-17 (default) or NIP-04 and a role. The key lasts as long as the
 page: Back to the role choice does not ask the extension again.
 
 When the broker's key cannot be verified, or one of its sources is wrong or
-silent, the page tells the broker's operator: a NIP-17 message from the user's
-key to the "regby Guardian" profile, or "regby-staging Guardian" from any
-build but production's. The login screen says so. Relays keep the message for
-10 days.
+silent, the page tells the broker's operator, even before anyone signs in: a
+NIP-17 message to the "regby Guardian" profile, or "regby-staging Guardian"
+from any build but production's, listing each source with the key it named
+as hex and npub. It comes from a throwaway key the page makes for its
+reports, so the user signs nothing and is never named. The login screen says
+so. Relays keep the message for 10 days.
 Errors met inside a role (relays, broker, signer, a conflict, a text mismatch)
 are not reported for now; `REPORT_ROLE_ERRORS` in `src/config/regby.ts` turns
-that on. No report ever holds the text, the code or anyone else's npub.
+that on. No report ever holds the text, the code, the user's npub or anyone
+else's.
 
 The login with a passphrase-protected Ed25519 OpenSSH key (`SshKeyScreen`)
 stays in the code but is not offered on the login screen. The SSH key uses

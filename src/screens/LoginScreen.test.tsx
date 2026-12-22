@@ -18,7 +18,8 @@ const DEMO: LoginState = { status: 'ready', signer: generateLocalSigner(), sourc
 // The test build's own sources, so the card's texts read as one broker's.
 const [FIRST = '', SECOND = '', GUARDIAN = ''] = REGBY_BROKER_SOURCES.map((source) => source.label);
 const BROKER_KEY = 'ab'.repeat(32);
-const RESOLVED: BrokerKey = { status: 'resolved', pubkey: BROKER_KEY, by: [FIRST, SECOND, GUARDIAN], against: [], unanswered: [] };
+// The card never reads `answers`: they are for reports.
+const RESOLVED: BrokerKey = { status: 'resolved', pubkey: BROKER_KEY, by: [FIRST, SECOND, GUARDIAN], against: [], unanswered: [], answers: [] };
 
 function renderLogin(login: LoginState, envelope: Envelope = 'nip17', broker: BrokerKey = RESOLVED) {
   const props = { onEnvelope: vi.fn(), onRole: vi.fn(), onSkipExtension: vi.fn() };
@@ -135,7 +136,7 @@ describe('LoginScreen', () => {
   });
 
   it('blocks on sources that disagree, with a warning', () => {
-    renderLogin(DEMO, 'nip17', { status: 'mismatch', sources: [FIRST, SECOND] });
+    renderLogin(DEMO, 'nip17', { status: 'mismatch', sources: [FIRST, SECOND], answers: [] });
     expect(screen.getByRole('alert').textContent).toBe(
       `Broker keys do not match (${FIRST}, ${SECOND}). ReGBY is blocked.`,
     );
@@ -145,7 +146,7 @@ describe('LoginScreen', () => {
   });
 
   it('stops at a failed broker lookup, with no key to fall back on', () => {
-    renderLogin(DEMO, 'nip17', { status: 'failed' });
+    renderLogin(DEMO, 'nip17', { status: 'failed', answers: [] });
     expect(screen.getByRole('alert').textContent).toBe(
       `Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`,
     );

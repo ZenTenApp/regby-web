@@ -103,7 +103,7 @@ export function LoginScreen({ login, envelope, onEnvelope, onRole, onSkipExtensi
       <div className="spacer" />
       <BrokerId broker={broker} />
       <p className="report-notice">
-        {REPORT_ROLE_ERRORS ? 'Errors' : 'Broker key problems'} are reported to ReGBY with your npub.
+        {REPORT_ROLE_ERRORS ? 'Errors' : 'Broker key problems'} are reported to ReGBY, without your npub.
       </p>
     </Page>
   );

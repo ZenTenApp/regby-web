@@ -78,11 +78,9 @@ describe('createClient', () => {
 });
 
 describe('createReporter', () => {
-  it("reports to this build's Guardian, over the relays that take gift wraps", () => {
-    const signer = generateLocalSigner();
-    expect(createReporter(signer)).toBe(REPORTER);
+  it("reports to this build's Guardian, over the relays that take gift wraps, with no signer of the user's", () => {
+    expect(createReporter()).toBe(REPORTER);
     expect(createGuardianReporter).toHaveBeenLastCalledWith({
-      signer,
       guardian: REGBY_GUARDIAN,
       relays: relaysFor('nip17'),
       clientName: CLIENT_NAME,

@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { REGBY_BROKER_LABEL, REGBY_BROKER_SOURCES, REGBY_RELAYS } from '@/config/regby';
 import { delay } from '@/lib/delay';
-import { shortNpub } from '@/lib/npub';
+import { npub, shortNpub } from '@/lib/npub';
 import { REGBY_ERROR_TEXT } from '@/services/regby/errors';
 import { codeBox, codeBoxValues, query } from '@/test/dom';
 import { stubNip05, stubNip05Names } from '@/test/nip05';
@@ -518,25 +518,44 @@ const reported = (headline: string) =>
   });
 
 describe('App: reports to Guardian', () => {
-  it('reports a silent broker source before any role is picked, once', async () => {
+  it('reports a silent broker source before any role is picked, once, with what each source named', async () => {
     renderApp();
-    const [report, ...rest] = await reported('broker key: ');
-    expect(report?.content).toContain(`did not answer: ${GUARDIAN}`);
+    const [report, ...rest] = await reported(`Broker key warning: ${GUARDIAN} did not answer.`);
+    const key = `${regby.broker.pubkey}\n${npub(regby.broker.pubkey)}`;
+    expect(report?.content).toContain(
+      `\n\n${FIRST_NAME}\n${key}\n\n${SECOND_NAME}\n${key}\n\n${GUARDIAN}\ndid not answer, or named no usable key\n\nApp: regby-web `,
+    );
     expect(rest).toEqual([]);
     expect(regby.appClients).toEqual([]);
   });
 
   it('reports a broker key that blocks the page', async () => {
-    stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey, [SECOND_NAME]: 'cd'.repeat(32) });
+    const other = 'cd'.repeat(32);
+    stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey, [SECOND_NAME]: other });
     renderApp();
-    const [report] = await reported('broker key: the sources do not match');
-    expect(report?.content).toContain(`sources: ${FIRST_NAME}, ${SECOND_NAME}`);
+    const [report] = await reported('Broker key mismatch: ');
+    expect(report?.content).toContain('ReGBY is blocked for the user.');
+    expect(report?.content).toContain(`${SECOND_NAME}\n${other}\n${npub(other)}`);
+  });
+
+  it('reports from a throwaway key, never asking the signed-in user to sign', async () => {
+    const extension = fakeExtension();
+    const signEvent = vi.spyOn(extension.provider, 'signEvent');
+    installExtension(extension.provider);
+    renderApp();
+    const [report] = await reported('Broker key warning: ');
+    // Wait for the sign-in, so the extension could have been asked.
+    const merchant = await screen.findByRole<HTMLButtonElement>('button', { name: 'Merchant Role' });
+    await waitFor(() => expect(merchant.disabled).toBe(false));
+    expect(signEvent).not.toHaveBeenCalled();
+    expect(report?.pubkey).not.toBe(extension.signer.pubkey);
+    expect(report?.content).not.toContain(extension.signer.pubkey);
   });
 
   it('reports no error met in a role', async () => {
     regby.broker.setBusy(true);
     const user = renderApp();
-    await reported('broker key: ');
+    await reported('Broker key warning: ');
     await pickRole(user, 'Merchant');
     await user.type(field(), 'hello');
     await user.click(screen.getByRole('button', { name: 'Generate Code' }));
@@ -547,7 +566,7 @@ describe('App: reports to Guardian', () => {
 
   it('says on the login screen what is reported', () => {
     renderApp();
-    expect(query('.report-notice').textContent).toBe('Broker key problems are reported to ReGBY with your npub.');
+    expect(query('.report-notice').textContent).toBe('Broker key problems are reported to ReGBY, without your npub.');
   });
 });
 
@@ -557,7 +576,7 @@ describe('App: reports to Guardian, role errors switched on', () => {
     config.reportRoleErrors = true;
   });
 
-  it('reports an error as the user, even once the role is left, and without the text', async () => {
+  it("reports an error from a throwaway key, even once the role is left, and without the text or the user's npub", async () => {
     regby.broker.setBusy(true);
     const extension = fakeExtension();
     installExtension(extension.provider);
@@ -568,10 +587,10 @@ describe('App: reports to Guardian, role errors switched on', () => {
     await screen.findByText(REGBY_ERROR_TEXT.regby_code_busy);
     await back(user);
     expect(lastAppClient().closed).toBe(true);
-    const [report] = await reported('error: regby_code_busy');
-    expect(report?.pubkey).toBe(extension.signer.pubkey);
-    expect(report?.content).toContain('during: request');
+    const [report] = await reported('Error while requesting a code: regby_code_busy');
+    expect(report?.pubkey).not.toBe(extension.signer.pubkey);
     expect(report?.content).not.toContain('hunter2');
+    expect(report?.content).not.toContain(extension.signer.pubkey);
   });
 
   it('reports a conflict, without the code', async () => {
@@ -581,12 +600,12 @@ describe('App: reports to Guardian, role errors switched on', () => {
     await generate(user, 'hello', '12345678');
     await regby.peer().redeem('12345678');
     await expect(regby.peer().redeem('12345678')).rejects.toMatchObject({ reason: 'regby_code_already_redeemed' });
-    const [report] = await reported('conflict: ');
+    const [report] = await reported('Code conflict: ');
     expect(report?.content).not.toContain('12345678');
   });
 
   it('says so on the login screen', () => {
     renderApp();
-    expect(query('.report-notice').textContent).toBe('Errors are reported to ReGBY with your npub.');
+    expect(query('.report-notice').textContent).toBe('Errors are reported to ReGBY, without your npub.');
   });
 });

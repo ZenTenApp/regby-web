@@ -2,8 +2,9 @@
  * Screen flow. One identity and one broker key (agreed by its sources) for the
  * whole page, and one ReGBY client per visit to a role: leaving the role's
  * first screen closes the client but keeps both, so neither the extension nor
- * the broker's sources are asked again. One Guardian reporter per identity,
- * so a report outlasts the role it came from.
+ * the broker's sources are asked again. One Guardian reporter per page, so a
+ * broker key problem is reported before anyone signs in, and a report
+ * outlasts the role it came from.
  * Each role's requests run through `@regby/react`, whose hooks stop a code
  * and abort a redeem the user walks away from.
  *
@@ -12,7 +13,7 @@
  */
 import { RegbyProvider, useBrokerKey, useBrokerKeyReports, useRedeem, useRequest } from '@regby/react';
 import type { Envelope, RegbyClient } from '@regby/sdk/client';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import type { Role } from '@/components/roles';
 import { REGBY_BROKER_QUORUM, REGBY_BROKER_SOURCES } from '@/config/regby';
@@ -109,12 +110,12 @@ export function App() {
   const [showQr, setShowQr] = useState(true);
 
   const signer = readySigner(login);
-  const reporter = useMemo(() => (signer === null ? null : createReporter(signer)), [signer]);
+  const [reporter] = useState(createReporter);
   useBrokerKeyReports(reporter, broker);
   const envelope = signer === null ? preferred : usableEnvelope(signer, preferred);
 
   const enter = (role: Role) => {
-    if (signer === null || reporter === null || broker.status !== 'resolved') return;
+    if (signer === null || broker.status !== 'resolved') return;
     setVisit({ role, client: createClient(signer, envelope, broker.pubkey, reporter) });
   };
 

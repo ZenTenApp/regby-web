@@ -36,11 +36,12 @@ directly, or types the code and gets the text back through the broker.
   report to Guardian.
 - Broker key problems, and only those, are reported to the broker's Guardian
   by `@regby/sdk/guardian` (`createReporter` in `services/regby/client.ts`),
-  signed by the user: production's from the production build, staging's from
-  every other mode. Reporting errors met inside a role is built and tested but
-  switched off (`REPORT_ROLE_ERRORS` in `config/regby.ts`): keep that code,
-  and turn it on only when asked. A report never holds the text, the code, a
-  key or the other side's npub, and never delays or changes what the user
+  from a throwaway key of the reporter's own, never the user's: production's
+  from the production build, staging's from every other mode. Reporting
+  errors met inside a role is built and tested but switched off
+  (`REPORT_ROLE_ERRORS` in `config/regby.ts`): keep that code, and turn it on
+  only when asked. A report never holds the text, the code, a secret key, the
+  user's npub or the other side's, and never delays or changes what the user
   sees. The login screen says what is reported; keep that line true.
 - Login is automatic: a NIP-07 extension's key if installed and approved,
   else a demo key. Ask the extension once per page load; Back to the role

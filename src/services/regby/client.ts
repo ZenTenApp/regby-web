@@ -31,13 +31,13 @@ export function relaysFor(envelope: Envelope): string[] {
   return REGBY_RELAYS.filter((relay) => envelope === 'nip04' || relay.nip17).map((relay) => relay.url);
 }
 
-/** Tells Guardian, as `signer`, what goes wrong in front of the user. One per
- *  identity rather than per client: a broker key warning comes before there
- *  is a client, and leaving a role closes the client with a report maybe
+/** Tells Guardian what goes wrong in front of the user, from a throwaway key
+ *  of the reporter's own: the user signs nothing and no report names them.
+ *  One per page rather than per client: a broker key warning comes before
+ *  anyone signs in, and leaving a role closes the client with a report maybe
  *  still on its way. Reports are gift wraps whatever envelope the user picked. */
-export function createReporter(signer: RegbySigner): GuardianReporter {
+export function createReporter(): GuardianReporter {
   return createGuardianReporter({
-    signer,
     guardian: REGBY_GUARDIAN,
     relays: relaysFor('nip17'),
     clientName: CLIENT_NAME,
