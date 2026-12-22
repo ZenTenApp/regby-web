@@ -20,10 +20,7 @@ import { QrCode } from '@/components/QrCode';
 import { Spinner } from '@/components/Spinner';
 import { ICON_SIZE } from '@/components/icon';
 import { npub, shortNpub } from '@/lib/npub';
-
-function formatRemaining(seconds: number): string {
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
+import { formatRemaining } from '@/lib/time';
 
 interface MerchantCodeScreenProps {
   /** The code on show and what the broker reported about it (the SDK keeps

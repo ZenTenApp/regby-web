@@ -42,7 +42,8 @@ directly, or types the code and gets the text back through the broker.
   (`REPORT_ROLE_ERRORS` in `config/regby.ts`): keep that code, and turn it on
   only when asked. A report never holds the text, the code, a secret key, the
   user's npub or the other side's, and never delays or changes what the user
-  sees. The login screen says what is reported; keep that line true.
+  sees. The login's broker banner and dialog say "Tech support notified.";
+  keep that true.
 - Login is automatic: a NIP-07 extension's key if installed and approved,
   else a demo key. Ask the extension once per page load; Back to the role
   choice keeps the identity. The user's envelope pick (NIP-17 default) only

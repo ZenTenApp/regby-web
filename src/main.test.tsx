@@ -14,7 +14,7 @@ describe('main', () => {
     vi.stubGlobal('visualViewport', viewport);
     await import('./main');
     expect(viewport.addEventListener).toHaveBeenCalledWith('resize', expect.any(Function));
-    expect(await screen.findByText('Simple Nostr Pairing Communications Protocol')).toBeTruthy();
+    expect(await screen.findByText('Simple Pairing for Messaging')).toBeTruthy();
   });
 
   it('refuses to start without #root', async () => {

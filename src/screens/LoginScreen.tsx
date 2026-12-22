@@ -1,13 +1,15 @@
 /**
  * First screen. The identity settles on its own (see `useLogin`) and the
  * broker's key is looked up from its sources; once both are in, the user
- * picks the DM envelope, then a role, which opens that role's first screen. The
+ * picks the DM envelope, then a role, which opens that role's first screen.
+ * A key that cannot be trusted puts `BrokerDownDialog` over the card. The
  * SSH login (`SshKeyScreen`) is kept in code but not offered here.
  */
 import type { Envelope } from '@regby/sdk/client';
-import { Gift, Info, Lock } from 'lucide-react';
-import { Fragment } from 'react';
+import { CircleAlert, Gift, Lock } from 'lucide-react';
+import { Fragment, useState } from 'react';
 
+import { BrokerDownDialog } from '@/components/BrokerDownDialog';
 import { BrokerId } from '@/components/BrokerId';
 import { Page } from '@/components/Layout';
 import { Logo } from '@/components/Logo';
@@ -18,7 +20,6 @@ import { ROLES, ROLE_ORDER, type Role } from '@/components/roles';
 import { shortNpub } from '@/lib/npub';
 import { readySigner, type LoginState } from '@/lib/use-login';
 import type { BrokerKey } from '@regby/sdk/broker-key';
-import { REPORT_ROLE_ERRORS } from '@/config/regby';
 import { envelopeCipher } from '@/services/regby/client';
 
 const ENVELOPES: Record<Envelope, LabelledIcon> = {
@@ -48,63 +49,72 @@ interface LoginScreenProps {
   onSkipExtension: () => void;
   /** The broker's key, as its sources agreed on it; the roles wait for it. */
   broker: BrokerKey;
+  /** Reloads the page, to ask the broker's sources again. */
+  onRefresh: () => void;
 }
 
-export function LoginScreen({ login, envelope, onEnvelope, onRole, onSkipExtension, broker }: LoginScreenProps) {
+export function LoginScreen({ login, envelope, onEnvelope, onRole, onSkipExtension, broker, onRefresh }: LoginScreenProps) {
   const signer = readySigner(login);
   const rolesOpen = signer !== null && broker.status === 'resolved';
+  const brokerDown = broker.status === 'mismatch' || broker.status === 'failed';
+  const [dialogClosed, setDialogClosed] = useState(false);
+  const dialogOpen = brokerDown && !dialogClosed;
 
   return (
     <Page footerInCard>
-      <div className="brand">
-        <Logo />
+      {/* `display: contents`, so the card's column layout still reaches every
+          child, while the dialog keeps everything under it out of reach. */}
+      <div className="contents" inert={dialogOpen}>
+        <div className="brand">
+          <Logo />
+        </div>
+        <p className="tagline">Simple Pairing for Messaging</p>
+
+        <Segmented
+          ariaLabel="Encryption"
+          order={ENVELOPE_ORDER}
+          options={ENVELOPES}
+          value={envelope}
+          onChange={onEnvelope}
+          isDisabled={(option) => signer !== null && envelopeCipher(signer, option) === null}
+        />
+        <p className="segmented-hint">
+          <CircleAlert size={ICON_SIZE} aria-hidden />
+          NIP-04 is secured by private relays, privileged mode and auth.
+        </p>
+
+        <div className="give give-above-heading" />
+        <p className="login-heading" aria-live="polite">
+          {signer === null && <Spinner />}
+          {heading(login)}
+        </p>
+        <div className="give give-below-heading" />
+
+        <div className="stack">
+          {ROLE_ORDER.map((role, index) => {
+            const { label, Icon } = ROLES[role];
+            return (
+              <Fragment key={role}>
+                {index > 0 && <p className="divider">or</p>}
+                <button type="button" className="btn role-pick" disabled={!rolesOpen} onClick={() => onRole(role)}>
+                  <Icon />
+                  {label} Role
+                </button>
+              </Fragment>
+            );
+          })}
+        </div>
+
+        {login.status === 'prompting' && (
+          <button type="button" className="link-button" onClick={onSkipExtension}>
+            Use a demo key instead
+          </button>
+        )}
+        {login.status === 'ready' && login.notice !== null && <p className="note">{login.notice}</p>}
+        <div className="spacer" />
+        <BrokerId broker={broker} />
       </div>
-      <p className="tagline">Simple Nostr Pairing Communications Protocol</p>
-
-      <Segmented
-        ariaLabel="Encryption"
-        order={ENVELOPE_ORDER}
-        options={ENVELOPES}
-        value={envelope}
-        onChange={onEnvelope}
-        isDisabled={(option) => signer !== null && envelopeCipher(signer, option) === null}
-      />
-      <p className="segmented-hint">
-        <Info size={ICON_SIZE} />
-        NIP-04 is secured by private relays, privileged mode and auth.
-      </p>
-
-      <p className="login-heading" aria-live="polite">
-        {signer === null && <Spinner />}
-        {heading(login)}
-      </p>
-
-      <div className="stack">
-        {ROLE_ORDER.map((role, index) => {
-          const { label, Icon } = ROLES[role];
-          return (
-            <Fragment key={role}>
-              {index > 0 && <p className="divider">or</p>}
-              <button type="button" className="btn role-pick" disabled={!rolesOpen} onClick={() => onRole(role)}>
-                <Icon />
-                {label} Role
-              </button>
-            </Fragment>
-          );
-        })}
-      </div>
-
-      {login.status === 'prompting' && (
-        <button type="button" className="link-button" onClick={onSkipExtension}>
-          Use a demo key instead
-        </button>
-      )}
-      {login.status === 'ready' && login.notice !== null && <p className="note">{login.notice}</p>}
-      <div className="spacer" />
-      <BrokerId broker={broker} />
-      <p className="report-notice">
-        {REPORT_ROLE_ERRORS ? 'Errors' : 'Broker key problems'} are reported to ReGBY, without your npub.
-      </p>
+      {dialogOpen && <BrokerDownDialog onRefresh={onRefresh} onClose={() => setDialogClosed(true)} />}
     </Page>
   );
 }

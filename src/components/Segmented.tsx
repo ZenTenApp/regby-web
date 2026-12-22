@@ -1,7 +1,8 @@
 /**
  * Segmented toggle: a grey track with one thumb that slides under the picked
  * option. `--count` and `--thumb` come from the markup, so the geometry
- * follows the option list instead of being written per option.
+ * follows the option list instead of being written per option; `data-value`
+ * lets a stylesheet tint the thumb by the pick.
  */
 import type { CSSProperties } from 'react';
 
@@ -24,6 +25,7 @@ export function Segmented<T extends string>({ ariaLabel, order, options, value, 
       className="segmented"
       role="radiogroup"
       aria-label={ariaLabel}
+      data-value={value}
       style={{ '--count': order.length, '--thumb': order.indexOf(value) } as CSSProperties}
     >
       {order.map((option) => {

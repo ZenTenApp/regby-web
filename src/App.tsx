@@ -98,6 +98,9 @@ interface Visit {
   client: RegbyClient;
 }
 
+/** A new page load is the only way to ask the broker's sources again. */
+const reloadPage = () => window.location.reload();
+
 export function App() {
   const { login, skipExtension } = useLogin();
   // Here rather than on the login screen, so Back to it never asks again.
@@ -134,6 +137,7 @@ export function App() {
         onRole={enter}
         onSkipExtension={skipExtension}
         broker={broker}
+        onRefresh={reloadPage}
       />
     );
   }

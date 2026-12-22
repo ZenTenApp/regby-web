@@ -483,15 +483,18 @@ describe('App: broker', () => {
     expect(lastAppClient().options.broker.pubkey).toBe(regby.broker.pubkey);
     await back(user);
     await back(user);
-    expect(brokerStatus()).toBe('warned');
-    expect(query('.broker-id').textContent).toBe(`Broker: ${REGBY_BROKER_LABEL} (${GUARDIAN} did not answer)`);
+    expect(brokerStatus()).toBeUndefined();
+    const banner = query('.banner');
+    expect(banner.textContent).toBe('2 of 3 Services still working. Tech support notified.');
+    expect(banner.getAttribute('title')).toContain(`\n${GUARDIAN} did not answer`);
     expect(fetchMock).toHaveBeenCalledTimes(asked);
   });
 
   it('blocks with a warning when the second name lists another key', async () => {
     stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey, [SECOND_NAME]: 'cd'.repeat(32) });
     renderApp();
-    expect((await screen.findByRole('alert')).textContent).toBe(
+    expect(await screen.findByRole('alertdialog', { name: 'Service is out of order' })).toBeTruthy();
+    expect(query('.broker-id').textContent).toBe(
       `Broker keys do not match (${FIRST_NAME}, ${SECOND_NAME}). ReGBY is blocked.`,
     );
     expect(rolesLocked()).toEqual([true, true]);
@@ -501,9 +504,8 @@ describe('App: broker', () => {
   it('stops when a lookup fails: no key, no role, no client', async () => {
     stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey });
     renderApp();
-    expect((await screen.findByRole('alert')).textContent).toBe(
-      `Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`,
-    );
+    expect(await screen.findByRole('alertdialog', { name: 'Service is out of order' })).toBeTruthy();
+    expect(query('.broker-id').textContent).toBe(`Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`);
     expect(rolesLocked()).toEqual([true, true]);
     expect(regby.appClients).toEqual([]);
   });
@@ -563,11 +565,6 @@ describe('App: reports to Guardian', () => {
     expect(lastAppClient().options.reporter).toBeUndefined();
     expect(await regby.reports()).toHaveLength(1);
   });
-
-  it('says on the login screen what is reported', () => {
-    renderApp();
-    expect(query('.report-notice').textContent).toBe('Broker key problems are reported to ReGBY, without your npub.');
-  });
 });
 
 // Off in every build for now; kept working for when it is wanted.
@@ -602,10 +599,5 @@ describe('App: reports to Guardian, role errors switched on', () => {
     await expect(regby.peer().redeem('12345678')).rejects.toMatchObject({ reason: 'regby_code_already_redeemed' });
     const [report] = await reported('Code conflict: ');
     expect(report?.content).not.toContain('12345678');
-  });
-
-  it('says so on the login screen', () => {
-    renderApp();
-    expect(query('.report-notice').textContent).toBe('Errors are reported to ReGBY, without your npub.');
   });
 });

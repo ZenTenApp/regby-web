@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import type { Envelope } from '@regby/sdk/client';
 import { generateLocalSigner, type RegbySigner } from '@regby/sdk/signers';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
+import { REFRESH_AFTER_MS } from '@/components/BrokerDownDialog';
 import { REGBY_BROKER_LABEL, REGBY_BROKER_SOURCES } from '@/config/regby';
 import { npub, shortNpub } from '@/lib/npub';
 import type { LoginState } from '@/lib/use-login';
@@ -22,7 +23,7 @@ const BROKER_KEY = 'ab'.repeat(32);
 const RESOLVED: BrokerKey = { status: 'resolved', pubkey: BROKER_KEY, by: [FIRST, SECOND, GUARDIAN], against: [], unanswered: [], answers: [] };
 
 function renderLogin(login: LoginState, envelope: Envelope = 'nip17', broker: BrokerKey = RESOLVED) {
-  const props = { onEnvelope: vi.fn(), onRole: vi.fn(), onSkipExtension: vi.fn() };
+  const props = { onEnvelope: vi.fn(), onRole: vi.fn(), onSkipExtension: vi.fn(), onRefresh: vi.fn() };
   render(<LoginScreen login={login} envelope={envelope} broker={broker} {...props} />);
   return props;
 }
@@ -110,19 +111,20 @@ describe('LoginScreen', () => {
     ['unanswered', 'did not answer'],
   ] as const)('warns of a source in %s while the other two agree, and carries on', (list, says) => {
     renderLogin(DEMO, 'nip17', { ...RESOLVED, by: [FIRST, GUARDIAN], [list]: [SECOND] });
-    const broker = query('.broker-id');
-    expect(broker.textContent).toBe(`Broker: ${REGBY_BROKER_LABEL} (${SECOND} ${says})`);
-    expect(broker.getAttribute('data-status')).toBe('warned');
-    expect(screen.queryByRole('alert')).toBeNull();
+    const banner = screen.getByRole('status');
+    expect(banner.textContent).toBe(`2 of ${REGBY_BROKER_SOURCES.length} Services still working. Tech support notified.`);
+    expect(banner.getAttribute('title')).toBe(`${npub(BROKER_KEY)}\nConfirmed by ${FIRST}, ${GUARDIAN}\n${SECOND} ${says}`);
+    expect(document.querySelector('.broker-id')).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(rolesLocked()).toEqual([false, false]);
   });
 
   // Three sources and a quorum of 2 leave room for one warning; a longer
-  // source list can carry both, and they read as one parenthesis.
+  // source list can carry both, and they read as one line on hover.
   it('joins both warnings for a longer source list', () => {
     renderLogin(DEMO, 'nip17', { ...RESOLVED, by: [FIRST, GUARDIAN], against: [SECOND], unanswered: ['fourth'] });
-    expect(query('.broker-id').textContent).toBe(
-      `Broker: ${REGBY_BROKER_LABEL} (${SECOND} names another key; fourth did not answer)`,
+    expect(screen.getByRole('status').getAttribute('title')).toBe(
+      `${npub(BROKER_KEY)}\nConfirmed by ${FIRST}, ${GUARDIAN}\n${SECOND} names another key; fourth did not answer`,
     );
   });
 
@@ -135,11 +137,16 @@ describe('LoginScreen', () => {
     expect(rolesLocked()).toEqual([true, true]);
   });
 
-  it('blocks on sources that disagree, with a warning', () => {
+  const dialog = () => screen.queryByRole('alertdialog', { name: 'Service is out of order' });
+  const countdown = () => screen.getByText(/^Refreshing in/).textContent;
+
+  it('blocks on sources that disagree, with a dialog over the card', () => {
     renderLogin(DEMO, 'nip17', { status: 'mismatch', sources: [FIRST, SECOND], answers: [] });
-    expect(screen.getByRole('alert').textContent).toBe(
-      `Broker keys do not match (${FIRST}, ${SECOND}). ReGBY is blocked.`,
-    );
+    expect(dialog()?.getAttribute('aria-modal')).toBe('true');
+    expect(screen.getByRole('alertdialog', { description: 'Tech support notified.' })).toBe(dialog());
+    expect(document.activeElement).toBe(dialog());
+    expect(query('.contents').hasAttribute('inert')).toBe(true);
+    expect(query('.broker-id').textContent).toBe(`Broker keys do not match (${FIRST}, ${SECOND}). ReGBY is blocked.`);
     expect(query('.broker-id').getAttribute('data-status')).toBe('mismatch');
     expect(document.body.textContent).not.toContain('npub1');
     expect(rolesLocked()).toEqual([true, true]);
@@ -147,16 +154,49 @@ describe('LoginScreen', () => {
 
   it('stops at a failed broker lookup, with no key to fall back on', () => {
     renderLogin(DEMO, 'nip17', { status: 'failed', answers: [] });
-    expect(screen.getByRole('alert').textContent).toBe(
-      `Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`,
-    );
+    expect(dialog()).not.toBeNull();
+    expect(query('.broker-id').textContent).toBe(`Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`);
     expect(document.body.textContent).not.toContain('npub1');
     expect(rolesLocked()).toEqual([true, true]);
+  });
+
+  it('reloads once the dialog counts down, to ask the sources again', () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 });
+    const { onRefresh } = renderLogin(DEMO, 'nip17', { status: 'failed', answers: [] });
+    expect(countdown()).toBe('Refreshing in 1:00');
+    act(() => vi.advanceTimersByTime(3_000));
+    expect(countdown()).toBe('Refreshing in 0:57');
+    expect(onRefresh).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(REFRESH_AFTER_MS - 3_000));
+    expect(onRefresh).toHaveBeenCalledOnce();
+  });
+
+  // Fake timers from the start, so the countdown's own timers are the ones
+  // closing must stop. `fireEvent`, as user-event waits on real timers.
+  it.each([
+    ['its close button', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
+    ['Escape', () => fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })],
+  ] as const)('closes on %s, stops the countdown and leaves the card blocked', (_, close) => {
+    vi.useFakeTimers();
+    const { onRefresh } = renderLogin(DEMO, 'nip17', { status: 'mismatch', sources: [FIRST, SECOND], answers: [] });
+    act(() => vi.advanceTimersByTime(REFRESH_AFTER_MS / 2));
+    close();
+    expect(dialog()).toBeNull();
+    expect(query('.contents').hasAttribute('inert')).toBe(false);
+    expect(query('.broker-id').getAttribute('data-status')).toBe('mismatch');
+    expect(rolesLocked()).toEqual([true, true]);
+    act(() => vi.advanceTimersByTime(REFRESH_AFTER_MS));
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it('tints the envelope toggle by the pick', () => {
+    renderLogin(DEMO, 'nip04');
+    expect(screen.getByRole('radiogroup', { name: 'Encryption' }).getAttribute('data-value')).toBe('nip04');
   });
 
   it('carries the wordmark link and tagline', () => {
     renderLogin(DEMO);
     expect(screen.getByRole('link', { name: 'ReGBY' })).toBeTruthy();
-    expect(screen.getByText('Simple Nostr Pairing Communications Protocol')).toBeTruthy();
+    expect(screen.getByText('Simple Pairing for Messaging')).toBeTruthy();
   });
 });

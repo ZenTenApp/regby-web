@@ -21,8 +21,9 @@ silent, the page tells the broker's operator, even before anyone signs in: a
 NIP-17 message to the "regby Guardian" profile, or "regby-staging Guardian"
 from any build but production's, listing each source with the key it named
 as hex and npub. It comes from a throwaway key the page makes for its
-reports, so the user signs nothing and is never named. The login screen says
-so. Relays keep the message for 10 days.
+reports, so the user signs nothing and is never named, and the login's broker
+banner and dialog tell the user tech support was notified. Relays keep the
+message for 10 days.
 Errors met inside a role (relays, broker, signer, a conflict, a text mismatch)
 are not reported for now; `REPORT_ROLE_ERRORS` in `src/config/regby.ts` turns
 that on. No report ever holds the text, the code, the user's npub or anyone
