@@ -55,8 +55,8 @@ describe('relaysFor', () => {
     expect(relaysFor('nip04')).toEqual(REGBY_RELAYS.map((relay) => relay.url));
   });
 
-  it('leaves out a relay that refuses gift wraps from NIP-17', () => {
-    expect(relaysFor('nip17')).toEqual(['wss://dm1.zentext.me', 'wss://dm2.nostr.box']);
+  it('sends NIP-17 to every relay marked nip17', () => {
+    expect(relaysFor('nip17')).toEqual(['wss://dm1.zentext.me', 'wss://dm2.nostr.box', 'wss://dm3.npub.cx']);
   });
 });
 

@@ -50,12 +50,13 @@ export const REGBY_BROKER_LABEL = REGBY_BROKER_SOURCES[0]?.label ?? '';
 export const REGBY_CLOCK_SKEW_SECONDS = 30;
 
 /** Operator-run DM relays: NIP-42 AUTH, `client` tag required. All take
- *  kind 4; `nip17` marks those that take a gift wrap from a one-time key,
- *  which dm3 refuses (probed 2026-11-29). */
+ *  kind 4; `nip17` marks those meant to take a gift wrap from a one-time key.
+ *  dm1 refuses one until its config is fixed (probed 2026-12-23), and stays
+ *  marked so NIP-17 lands there once it is. */
 export const REGBY_RELAYS: readonly { url: string; nip17: boolean }[] = [
   { url: 'wss://dm1.zentext.me', nip17: true },
   { url: 'wss://dm2.nostr.box', nip17: true },
-  { url: 'wss://dm3.npub.cx', nip17: false },
+  { url: 'wss://dm3.npub.cx', nip17: true },
 ];
 
 /** NIP-89 `client` tag value; the DM relays refuse writes without one. */

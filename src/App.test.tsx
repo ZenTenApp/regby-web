@@ -14,7 +14,7 @@ import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { REGBY_BROKER_LABEL, REGBY_BROKER_SOURCES, REGBY_RELAYS } from '@/config/regby';
+import { REGBY_BROKER_SOURCES, REGBY_RELAYS } from '@/config/regby';
 import { delay } from '@/lib/delay';
 import { npub, shortNpub } from '@/lib/npub';
 import { REGBY_ERROR_TEXT } from '@/services/regby/errors';
@@ -357,16 +357,16 @@ describe('App: customer', () => {
 });
 
 describe('App: envelopes and relays', () => {
-  it('sends NIP-17 by default, to the relays that take gift wraps', async () => {
+  it('sends NIP-17 by default, to every relay marked nip17', async () => {
     regby.queueCodes('12345678');
     const user = renderApp();
     await pickRole(user, 'Merchant');
     await generate(user, 'hello', '12345678');
     const { options } = lastAppClient();
     expect(options.envelope).toBe('nip17');
-    expect(options.relays).toEqual(['wss://dm1.zentext.me', 'wss://dm2.nostr.box']);
+    expect(options.relays).toEqual(['wss://dm1.zentext.me', 'wss://dm2.nostr.box', 'wss://dm3.npub.cx']);
     expect(regby.broker.codes()[0]?.envelope).toBe('nip17');
-    expect(regby.network.relay('wss://dm3.npub.cx').events()).toEqual([]);
+    expect(regby.network.relay('wss://dm3.npub.cx').events().some((event) => event.kind === GIFT_WRAP_KIND)).toBe(true);
   });
 
   it('sends NIP-04 to every relay when picked', async () => {
@@ -490,13 +490,11 @@ describe('App: broker', () => {
     expect(fetchMock).toHaveBeenCalledTimes(asked);
   });
 
-  it('blocks with a warning when the second name lists another key', async () => {
+  it('blocks with the dialog when the second name lists another key', async () => {
     stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey, [SECOND_NAME]: 'cd'.repeat(32) });
     renderApp();
     expect(await screen.findByRole('alertdialog', { name: 'Service is out of order' })).toBeTruthy();
-    expect(query('.broker-id').textContent).toBe(
-      `Broker keys do not match (${FIRST_NAME}, ${SECOND_NAME}). ReGBY is blocked.`,
-    );
+    expect(brokerStatus()).toBeUndefined();
     expect(rolesLocked()).toEqual([true, true]);
     expect(regby.appClients).toEqual([]);
   });
@@ -505,7 +503,7 @@ describe('App: broker', () => {
     stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey });
     renderApp();
     expect(await screen.findByRole('alertdialog', { name: 'Service is out of order' })).toBeTruthy();
-    expect(query('.broker-id').textContent).toBe(`Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`);
+    expect(brokerStatus()).toBeUndefined();
     expect(rolesLocked()).toEqual([true, true]);
     expect(regby.appClients).toEqual([]);
   });

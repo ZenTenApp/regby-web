@@ -25,8 +25,9 @@ export function usableEnvelope(signer: RegbySigner, preferred: Envelope): Envelo
   return envelopeCipher(signer, preferred) === null ? OTHER_ENVELOPE[preferred] : preferred;
 }
 
-/** The relays that take `envelope`: a relay that refuses gift wraps would
- *  still cost an AUTH, an extension prompt with NIP-07. */
+/** The relays meant to take `envelope`: a relay that refuses gift wraps
+ *  still costs an AUTH, an extension prompt with NIP-07, as dm1 does until
+ *  its config is fixed. */
 export function relaysFor(envelope: Envelope): string[] {
   return REGBY_RELAYS.filter((relay) => envelope === 'nip04' || relay.nip17).map((relay) => relay.url);
 }

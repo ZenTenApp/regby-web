@@ -7,7 +7,7 @@
  */
 import type { Envelope } from '@regby/sdk/client';
 import { CircleAlert, Gift, Lock } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Fragment } from 'react';
 
 import { BrokerDownDialog } from '@/components/BrokerDownDialog';
 import { BrokerId } from '@/components/BrokerId';
@@ -56,9 +56,7 @@ interface LoginScreenProps {
 export function LoginScreen({ login, envelope, onEnvelope, onRole, onSkipExtension, broker, onRefresh }: LoginScreenProps) {
   const signer = readySigner(login);
   const rolesOpen = signer !== null && broker.status === 'resolved';
-  const brokerDown = broker.status === 'mismatch' || broker.status === 'failed';
-  const [dialogClosed, setDialogClosed] = useState(false);
-  const dialogOpen = brokerDown && !dialogClosed;
+  const dialogOpen = broker.status === 'mismatch' || broker.status === 'failed';
 
   return (
     <Page footerInCard>
@@ -114,7 +112,7 @@ export function LoginScreen({ login, envelope, onEnvelope, onRole, onSkipExtensi
         <div className="spacer" />
         <BrokerId broker={broker} />
       </div>
-      {dialogOpen && <BrokerDownDialog onRefresh={onRefresh} onClose={() => setDialogClosed(true)} />}
+      {dialogOpen && <BrokerDownDialog onRefresh={onRefresh} />}
     </Page>
   );
 }

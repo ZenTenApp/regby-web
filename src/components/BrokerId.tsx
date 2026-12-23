@@ -1,4 +1,4 @@
-import { BadgeCheck, CircleAlert, Info, TriangleAlert } from 'lucide-react';
+import { BadgeCheck, Info } from 'lucide-react';
 
 import { REGBY_BROKER_LABEL, REGBY_BROKER_SOURCES } from '@/config/regby';
 import { npub } from '@/lib/npub';
@@ -18,8 +18,8 @@ const SOURCE_WARNINGS: readonly (readonly ['against' | 'unanswered', string])[] 
 /** The broker this page talks to, by the name its key is looked up under.
  *  A source the others outvoted, or one that failed, turns it into a warning
  *  banner (the key stands; every such verdict is reported to Guardian). A
- *  mismatch or a failed lookup is the end of the page: `BrokerDownDialog`
- *  says so, and this line keeps saying why once the dialog is closed. */
+ *  mismatch or a failed lookup shows nothing here: `BrokerDownDialog` covers
+ *  the card until the page reloads, and Guardian's report says why. */
 export function BrokerId({ broker }: { broker: BrokerKey }) {
   switch (broker.status) {
     case 'resolving':
@@ -52,18 +52,7 @@ export function BrokerId({ broker }: { broker: BrokerKey }) {
       );
     }
     case 'mismatch':
-      return (
-        <p className="broker-id" data-status="mismatch">
-          <TriangleAlert size={ICON_SIZE} aria-hidden />
-          <span>Broker keys do not match ({broker.sources.join(', ')}). ReGBY is blocked.</span>
-        </p>
-      );
     case 'failed':
-      return (
-        <p className="broker-id" data-status="failed">
-          <CircleAlert size={ICON_SIZE} aria-hidden />
-          <span>Could not verify broker {REGBY_BROKER_LABEL}. Reload to try again.</span>
-        </p>
-      );
+      return null;
   }
 }

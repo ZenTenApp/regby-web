@@ -1,6 +1,6 @@
 /**
  * The ReGBY network for app tests: the SDK's memory relays, named and shaped
- * like this deployment's (dm3 refusing gift wraps), and its fake broker,
+ * like this deployment's (taking gift wraps as `nip17` says), and its fake broker,
  * which follows the spec's state machine. A test mocks `createRegbyClient`
  * to {@link FakeRegby.connect}, so every client the app creates keeps the
  * options the app gave it, broker key included, and runs over this network
@@ -113,7 +113,7 @@ export async function startFakeRegby(real: RealSdk): Promise<FakeRegby> {
     const opened = await Promise.all(
       events.map((wrap) => openWrap(testGuardian.nip44, wrap, { recipient: testGuardian.pubkey, sender: null })),
     );
-    // Each report is on both relays.
+    // Each report is on every relay.
     return [...new Map(opened.flatMap((message) => (message === null ? [] : [[message.id, message]]))).values()];
   };
 

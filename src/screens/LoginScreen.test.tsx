@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import type { Envelope } from '@regby/sdk/client';
 import { generateLocalSigner, type RegbySigner } from '@regby/sdk/signers';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -146,8 +146,7 @@ describe('LoginScreen', () => {
     expect(screen.getByRole('alertdialog', { description: 'Tech support notified.' })).toBe(dialog());
     expect(document.activeElement).toBe(dialog());
     expect(query('.contents').hasAttribute('inert')).toBe(true);
-    expect(query('.broker-id').textContent).toBe(`Broker keys do not match (${FIRST}, ${SECOND}). ReGBY is blocked.`);
-    expect(query('.broker-id').getAttribute('data-status')).toBe('mismatch');
+    expect(document.querySelector('.broker-id')).toBeNull();
     expect(document.body.textContent).not.toContain('npub1');
     expect(rolesLocked()).toEqual([true, true]);
   });
@@ -155,7 +154,7 @@ describe('LoginScreen', () => {
   it('stops at a failed broker lookup, with no key to fall back on', () => {
     renderLogin(DEMO, 'nip17', { status: 'failed', answers: [] });
     expect(dialog()).not.toBeNull();
-    expect(query('.broker-id').textContent).toBe(`Could not verify broker ${REGBY_BROKER_LABEL}. Reload to try again.`);
+    expect(document.querySelector('.broker-id')).toBeNull();
     expect(document.body.textContent).not.toContain('npub1');
     expect(rolesLocked()).toEqual([true, true]);
   });
@@ -171,22 +170,12 @@ describe('LoginScreen', () => {
     expect(onRefresh).toHaveBeenCalledOnce();
   });
 
-  // Fake timers from the start, so the countdown's own timers are the ones
-  // closing must stop. `fireEvent`, as user-event waits on real timers.
-  it.each([
-    ['its close button', () => fireEvent.click(screen.getByRole('button', { name: 'Close' }))],
-    ['Escape', () => fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })],
-  ] as const)('closes on %s, stops the countdown and leaves the card blocked', (_, close) => {
-    vi.useFakeTimers();
-    const { onRefresh } = renderLogin(DEMO, 'nip17', { status: 'mismatch', sources: [FIRST, SECOND], answers: [] });
-    act(() => vi.advanceTimersByTime(REFRESH_AFTER_MS / 2));
-    close();
-    expect(dialog()).toBeNull();
-    expect(query('.contents').hasAttribute('inert')).toBe(false);
-    expect(query('.broker-id').getAttribute('data-status')).toBe('mismatch');
-    expect(rolesLocked()).toEqual([true, true]);
-    act(() => vi.advanceTimersByTime(REFRESH_AFTER_MS));
-    expect(onRefresh).not.toHaveBeenCalled();
+  it('cannot be closed: no close button, and Escape is ignored', async () => {
+    renderLogin(DEMO, 'nip17', { status: 'mismatch', sources: [FIRST, SECOND], answers: [] });
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    expect(dialog()).not.toBeNull();
+    expect(query('.contents').hasAttribute('inert')).toBe(true);
   });
 
   it('tints the envelope toggle by the pick', () => {

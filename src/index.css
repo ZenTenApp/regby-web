@@ -430,11 +430,6 @@ textarea {
   color: var(--success);
 }
 
-.broker-id[data-status='mismatch'],
-.broker-id[data-status='failed'] {
-  color: var(--danger);
-}
-
 .broker-id > span {
   text-align: center;
 }
@@ -483,7 +478,6 @@ textarea {
 
 /* Figma: 442x380 with a 3 px #E3E5EA frame, centred on the card. */
 .dialog {
-  position: relative;
   width: min(332px, 100%);
   padding: 35px 20px 29px;
   border: 2px solid var(--disabled-bg);
@@ -495,34 +489,6 @@ textarea {
 /* Focused only to be announced; the frame already marks it. */
 .dialog:focus {
   outline: none;
-}
-
-/* Its glyph centred 22 px from the top and right edges, in a 40 px hit area. */
-.dialog-close {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.dialog-close svg {
-  width: 23px;
-  height: 23px;
-  stroke-width: 1.6;
-}
-
-.dialog-close:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -4px;
-  border-radius: var(--radius-sm);
 }
 
 /* Figma: 151x135 with a 12 px stroke. */
