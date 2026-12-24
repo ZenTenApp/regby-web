@@ -23,7 +23,7 @@
     "@noble/curves": "^2.0.1",
     "@noble/hashes": "^2.0.1",
     "@regby/react": "^1.0.1",
-    "@regby/sdk": "^1.0.1",
+    "@regby/sdk": "^1.0.2",
     "@scure/base": "^2.0.0",
     "@scure/bip32": "^2.0.1",
     "@scure/bip39": "^2.0.1",
