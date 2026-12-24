@@ -1,6 +1,6 @@
-# Apache config for the static host at regby.nostr.box, copied verbatim into
+# Apache config for the staging folder on nostr.box, copied verbatim into
 # dist/ by Vite and uploaded with the bundle, so the cache rules and the build
-# they describe always ship together.
+# they describe always ship together. GitHub Pages (production) ignores it.
 #
 # No rewrite rules: the app has a single URL and keeps its screen flow in
 # memory, so there are no deep links to route back to index.html.

@@ -7,7 +7,8 @@ import { ROLES, type Role } from './roles';
 const FOOTER = <footer className="footer">© 2026 ReGBY by ZenTen · Open Source (MIT) · v{__APP_VERSION__}</footer>;
 
 interface PageProps {
-  role: Role;
+  /** Tints the card's controls; login has no role yet and stays neutral. */
+  role?: Role;
   /** Closes the card with the footer (login) instead of hanging it below. */
   footerInCard?: boolean;
   children: ReactNode;

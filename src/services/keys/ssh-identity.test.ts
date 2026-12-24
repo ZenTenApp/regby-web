@@ -1,9 +1,14 @@
 /**
- * The same SSH key must be the same npub here as in chat and usdt-pay. The
- * expected pubkeys are chat's own vectors (`chat/src/services/ssh/ssh.test.ts`),
- * which chat in turn pinned against usdt-pay's original implementation. The
- * login then opens the zero card; its vector pins that mapping, since a
- * change there moves every user to another npub.
+ * The same SSH key must derive the same identity here as in chat and
+ * usdt-pay. The expected pubkeys are chat's own vectors
+ * (`chat/src/services/ssh/ssh.test.ts`), which chat in turn pinned against
+ * usdt-pay's original implementation.
+ *
+ * The login then always opens the zero card, `0000` as both the wallet and
+ * the Card label, so its npub is the one chat and usdt-pay give the key only
+ * when they too are given `0000` as both labels. Their default, no labels, is
+ * the key's own npub, a different one. The zero card's vector pins that
+ * mapping, since a change there moves every user to another npub.
  */
 import { readFileSync } from 'node:fs';
 

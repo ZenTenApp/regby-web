@@ -1,0 +1,26 @@
+# Secret scan (gitleaks). Runs in two places:
+# - .githooks/pre-commit, on the staged change, once a clone enables it
+#   (`npm install` does, outside CI; or `npm run hooks:install`);
+# - checks.yml's `secrets` job, on every commit a PR or a push adds, with the
+#   copy of this file from before the change (the PR's base, or the branch tip
+#   before the push), so a change cannot allowlist its own finding. A base
+#   without this file is scanned with gitleaks' built-in rules, which are
+#   stricter, not looser.
+#
+# A path belongs below only when everything in it is a PUBLISHED test vector or
+# a throwaway generated for the test, and the reason is written next to it. A
+# real key that later lands in one of these files would pass, which is why the
+# list names files, never folders.
+
+title = "regby-web"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Throwaway OpenSSH keys copied from chat's test suite; see src/services/ssh/__fixtures__/README.md"
+paths = [
+  '''^src/services/ssh/__fixtures__/encrypted-ed25519\.pem$''',
+  '''^src/services/ssh/__fixtures__/encrypted-unicode-ed25519\.pem$''',
+  '''^src/services/ssh/__fixtures__/unencrypted-ed25519\.pem$''',
+]

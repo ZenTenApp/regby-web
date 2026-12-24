@@ -5,9 +5,8 @@ export function npub(hex: string): string {
   return nip19.npubEncode(hex);
 }
 
-/** `npub1…wxyz`: the prefix plus the last four characters, enough to tell
- *  peers apart at a glance. */
+/** `npub…wxyz`: the last four characters, enough to tell peers apart at a
+ *  glance; bech32's `1` separator is dropped to keep it short. */
 export function shortNpub(hex: string): string {
-  const full = npub(hex);
-  return `${full.slice(0, 5)}…${full.slice(-4)}`;
+  return `npub…${npub(hex).slice(-4)}`;
 }

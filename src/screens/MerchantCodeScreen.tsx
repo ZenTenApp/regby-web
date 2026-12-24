@@ -6,8 +6,9 @@
  * code is void and, as after expiry, Generate is the only way on. A broker
  * that delivered other text is flagged.
  */
+import { useCountdown } from '@regby/react';
+import type { CodeSnapshot } from '@regby/sdk/client';
 import { CircleCheck, Clock, TriangleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
 
 // Figma's own refresh glyph rather than lucide's, to match the design.
 import RefreshIcon from '@/assets/icons/refresh.svg?react';
@@ -19,47 +20,34 @@ import { QrCode } from '@/components/QrCode';
 import { Spinner } from '@/components/Spinner';
 import { ICON_SIZE } from '@/components/icon';
 import { npub, shortNpub } from '@/lib/npub';
-import { useAction } from '@/lib/use-action';
-import { useNow } from '@/lib/use-now';
-import type { MintedCode } from '@/services/regby/client';
-import { regbyErrorText, type CodeNotice } from '@/services/regby/protocol';
-
-function formatRemaining(ms: number): string {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
-type CodePhase = 'live' | 'expired' | 'redeemed' | 'conflict';
-
-/** The intent says who got the text; anyone refused after it means the code
- *  leaked, and outranks "redeemed" so the merchant does not go on. */
-function codePhase(notices: readonly CodeNotice[], remaining: number): CodePhase {
-  if (notices.some((notice) => !notice.redeemed)) return 'conflict';
-  if (notices.some((notice) => notice.redeemed)) return 'redeemed';
-  return remaining <= 0 ? 'expired' : 'live';
-}
+import { formatRemaining } from '@/lib/time';
 
 interface MerchantCodeScreenProps {
-  minted: MintedCode;
+  /** The code on show and what the broker reported about it (the SDK keeps
+   *  the phase: a conflict outranks a redeem). Null while a new code is on
+   *  its way, or once asking for it failed. */
+  snapshot: CodeSnapshot | null;
   /** The shared text itself, carried by the QR; the code is the typed path. */
   content: string;
   showQr: boolean;
-  onRegenerate: () => Promise<void>;
+  /** A new code is on its way. */
+  busy: boolean;
+  /** Why asking for the new code failed, worded. */
+  error: string | null;
+  onRegenerate: () => void;
   onBack: () => void;
 }
 
-export function MerchantCodeScreen({ minted, content, showQr, onRegenerate, onBack }: MerchantCodeScreenProps) {
-  const now = useNow();
-  const [notices, setNotices] = useState<readonly CodeNotice[]>([]);
-  const { run, busy, error } = useAction(onRegenerate, regbyErrorText);
-
-  useEffect(() => minted.watchNotices(setNotices), [minted]);
-
-  const winner = notices.find((notice) => notice.redeemed);
-  const tampered = winner?.textCheck === 'different';
-  const remaining = minted.expiresAt - now;
-  const phase = codePhase(notices, remaining);
-  const codeVoid = phase === 'expired' || phase === 'conflict';
+export function MerchantCodeScreen({ snapshot, content, showQr, busy, error, onRegenerate, onBack }: MerchantCodeScreenProps) {
+  const phase = snapshot?.phase ?? null;
+  // Only the live row shows the countdown; past it, no need to tick.
+  const secondsLeft = useCountdown(snapshot?.phase === 'live' ? snapshot.expiresAt : null) ?? 0;
+  const customer = snapshot?.customer ?? null;
+  const tampered = snapshot?.textCheck === 'different';
+  // Whether a customer may still type the code. Void by expiry or conflict,
+  // or none yet: Generate is then the only way on.
+  const codeLive = snapshot?.phase === 'live' || snapshot?.phase === 'redeemed';
+  const liveCode = codeLive ? snapshot.code : '';
   // width/height rather than lucide's `size`, which the SVGR glyph lacks.
   const regenerateIcon = busy ? <Spinner /> : <RefreshIcon width={ICON_SIZE} height={ICON_SIZE} />;
 
@@ -80,23 +68,23 @@ export function MerchantCodeScreen({ minted, content, showQr, onRegenerate, onBa
             className="icon-button"
             disabled={busy}
             aria-label="Generate a new code"
-            onClick={() => void run()}
+            onClick={onRegenerate}
           >
             {regenerateIcon}
           </button>
           <p className="status">
             <Clock size={ICON_SIZE} />
-            Expires in {formatRemaining(remaining)}
+            Expires in {formatRemaining(secondsLeft)}
           </p>
-          <CopyButton variant="icon" text={minted.code} label="code" />
+          <CopyButton variant="icon" text={liveCode} label="code" />
         </div>
       )}
       {phase === 'expired' && <p className="status code-status">Code expired. Generate a new code.</p>}
-      {phase === 'redeemed' && winner !== undefined && (
+      {phase === 'redeemed' && customer !== null && (
         <p className="status code-status" data-tone="success">
           <CircleCheck size={ICON_SIZE} />
-          Redeemed by {shortNpub(winner.customer)}
-          <CopyButton variant="icon" text={npub(winner.customer)} label="customer npub" />
+          Redeemed by {shortNpub(customer)}
+          <CopyButton variant="icon" text={npub(customer)} label="customer npub" />
         </p>
       )}
       {phase === 'conflict' && (
@@ -112,9 +100,9 @@ export function MerchantCodeScreen({ minted, content, showQr, onRegenerate, onBa
       )}
 
       {/* Only the code dies, by expiry or conflict; the QR carries the text itself and stays valid. */}
-      <CodeDisplay code={codeVoid ? '' : minted.code} />
-      {codeVoid && (
-        <button type="button" className="btn code-action" disabled={busy} onClick={() => void run()}>
+      <CodeDisplay code={liveCode} />
+      {!codeLive && (
+        <button type="button" className="btn code-action" disabled={busy} onClick={onRegenerate}>
           {regenerateIcon}
           Generate
         </button>

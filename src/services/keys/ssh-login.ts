@@ -4,11 +4,12 @@
  * passphrase prompt; the bcrypt unlock runs in the key worker, which is
  * terminated afterwards to drop the cloned PEM and passphrase.
  */
+import { localSigner, type RegbySigner } from '@regby/sdk/signers';
+
+import { wipe } from '@/lib/bytes';
 import { parseEncryptedOpenSSHKey } from '@/services/ssh/openssh';
 import { keyWorker } from '@/services/worker/client';
 import type { KeyWorkerRequestMap } from '@/services/worker/protocol';
-
-import { localSigner, type Signer } from './signer';
 
 /**
  * The zero card's label, used as both the wallet (`meltify -s 0000`) and that
@@ -43,10 +44,15 @@ export function sshLoginRequest({ pem, passphrase }: SshCredentials): KeyWorkerR
   return { pem, passphrase, subaccount: ZERO_CARD_LABEL, cardLabel: ZERO_CARD_LABEL };
 }
 
-export async function loginWithSsh(credentials: SshCredentials): Promise<Signer> {
+export async function loginWithSsh(credentials: SshCredentials): Promise<RegbySigner> {
   try {
     const { secretKey } = await keyWorker.request('ssh-login', sshLoginRequest(credentials));
-    return localSigner(secretKey);
+    try {
+      return localSigner(secretKey);
+    } finally {
+      // The signer keeps its own copy; this one came over postMessage.
+      wipe(secretKey);
+    }
   } finally {
     keyWorker.terminate();
   }

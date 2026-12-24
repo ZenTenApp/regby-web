@@ -1,14 +1,13 @@
 /** Merchant step 1: the text to share, then mint a code for it. */
+import { fitsRelays } from '@regby/sdk';
 import { Clipboard, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 
 import { Page, ScreenHeader } from '@/components/Layout';
 import { Spinner } from '@/components/Spinner';
 import { Switch } from '@/components/Switch';
 import { ICON_SIZE } from '@/components/icon';
 import { CLIPBOARD_BLOCKED_TEXT, readClipboard } from '@/lib/clipboard';
-import { useAction } from '@/lib/use-action';
-import { fitsRelays, regbyErrorText } from '@/services/regby/protocol';
 
 /** A round cap under the relays' limit for plain letters (1025). Line breaks,
  *  quotes and other scripts take more room, so the fit is also checked live. */
@@ -19,16 +18,31 @@ interface MerchantComposeScreenProps {
   onDraft: (text: string) => void;
   showQr: boolean;
   onShowQr: (show: boolean) => void;
-  onGenerate: (content: string) => Promise<void>;
+  /** A code request for this text is on its way. */
+  busy: boolean;
+  /** Why the last request failed, worded. */
+  error: string | null;
+  onGenerate: (content: string) => void;
+  /** The text changed, so the last failure no longer applies. */
+  onDismissError: () => void;
   onBack: () => void;
 }
 
-export function MerchantComposeScreen({ draft, onDraft, showQr, onShowQr, onGenerate, onBack }: MerchantComposeScreenProps) {
-  const { run, busy, error, setError } = useAction(onGenerate, regbyErrorText);
+export function MerchantComposeScreen({
+  draft,
+  onDraft,
+  showQr,
+  onShowQr,
+  busy,
+  error,
+  onGenerate,
+  onDismissError,
+  onBack,
+}: MerchantComposeScreenProps) {
   const [pasteError, setPasteError] = useState(false);
   const full = draft.length >= MAX_CHARS;
   // Under the character cap yet too big once wrapped: refuse before minting, not after.
-  const fits = useMemo(() => fitsRelays(draft), [draft]);
+  const fits = fitsRelays(draft);
 
   const paste = async () => {
     const text = await readClipboard();
@@ -59,7 +73,7 @@ export function MerchantComposeScreen({ draft, onDraft, showQr, onShowQr, onGene
           disabled={busy}
           onChange={(event) => {
             onDraft(event.target.value);
-            setError(null);
+            if (error !== null) onDismissError();
           }}
         />
       </div>
@@ -110,7 +124,7 @@ export function MerchantComposeScreen({ draft, onDraft, showQr, onShowQr, onGene
           type="button"
           className="btn"
           disabled={busy || !fits}
-          onClick={() => void run(draft)}
+          onClick={() => onGenerate(draft)}
         >
           {busy && <Spinner />}
           {busy ? 'Generating…' : 'Generate Code'}
