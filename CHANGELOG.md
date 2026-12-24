@@ -4,6 +4,27 @@ All notable changes to this project are documented here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [2.1.0](https://github.com/ZenTenApp/regby-web/compare/v2.0.0...v2.1.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* keep an empty code box from shifting the pairs after it ([948dd8c](https://github.com/ZenTenApp/regby-web/commit/948dd8c9ff2cca3c5c62227212e8d0dac118ba7c))
+* let the worker's warmup request be constructed ([0dc49d5](https://github.com/ZenTenApp/regby-web/commit/0dc49d5e2131a82640b7ae017bb2edb399d1d3cc))
+* say what the relays see per envelope, and scan pushes for secrets ([1ec858d](https://github.com/ZenTenApp/regby-web/commit/1ec858d6d285067fd020afc63c7baaa9544755e3))
+
+
+### Features
+
+* automatic login with a NIP-07 signer or demo key, NIP-04/NIP-17 toggle ([cf10435](https://github.com/ZenTenApp/regby-web/commit/cf10435070b8ce3ee6e7203f7a5a8466fb4cf3fe))
+* link the logo to regby.org ([0fb1827](https://github.com/ZenTenApp/regby-web/commit/0fb1827351c0841dd2d9bdd7a3f14273861b8c37))
+* login per the new Figma, broker banner and dialog ([5bdd5d4](https://github.com/ZenTenApp/regby-web/commit/5bdd5d4393fad06d6ca885ced679b8feb9cc437f)), closes [#3166](https://github.com/ZenTenApp/regby-web/issues/3166) [#2FA161](https://github.com/ZenTenApp/regby-web/issues/2FA161) [#1C1C1](https://github.com/ZenTenApp/regby-web/issues/1C1C1)
+* NIP-17 to dm3 as well, and a broker dialog that cannot be closed ([bfc8805](https://github.com/ZenTenApp/regby-web/commit/bfc8805caa280fa0c8d0b60bde26eb5ba314c06f))
+* report broker key problems to Guardian ([6a33152](https://github.com/ZenTenApp/regby-web/commit/6a331526e8a471677c95f7a04ca12009a8cddf30))
+* report from a throwaway key, one reporter per page ([0f9bf99](https://github.com/ZenTenApp/regby-web/commit/0f9bf99c586addea4a77aade12e96fdbbe74c155))
+* take the broker's key from its published sources, 2 of 3 ([841ebe9](https://github.com/ZenTenApp/regby-web/commit/841ebe95ac9f442dd9e6275bf6614148ac608f38))
+* warn when a broker source does not answer ([6283d58](https://github.com/ZenTenApp/regby-web/commit/6283d58aff035afcf92ebaf14218072deccaa3de))
+
 # [2.0.0](https://github.com/ZenTenApp/regby-web/compare/v1.11.1...v2.0.0) (2026-12-16)
 
 
