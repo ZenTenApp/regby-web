@@ -15,6 +15,10 @@ describe('main', () => {
     await import('./main');
     expect(viewport.addEventListener).toHaveBeenCalledWith('resize', expect.any(Function));
     expect(await screen.findByText('Simple Pairing for Messaging')).toBeTruthy();
+    // Login keeps polling for a late extension after the first render: wait
+    // until it settles on a demo key, or the poll outlives this file's
+    // environment and reads a torn-down `window`.
+    expect(await screen.findByText('Select DEMO mode', undefined, { timeout: 5_000 })).toBeTruthy();
   });
 
   it('refuses to start without #root', async () => {
