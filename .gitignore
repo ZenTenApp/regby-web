@@ -1,5 +1,7 @@
 node_modules
 dist
+# SDK tarballs for local testing only (npm run vendor:sdk).
+/vendor
 coverage
 # Mutation testing: Stryker's sandbox and report (npm run test:mutation).
 /.stryker-tmp

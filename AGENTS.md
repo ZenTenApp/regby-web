@@ -7,8 +7,9 @@ directly, or types the code and gets the text back through the broker.
 
 ## Rules
 - The protocol is `@regby/sdk` and `@regby/react` (`../regby-sdk`), installed
-  from `vendor/*.tgz` until they are on npm; `npm run vendor:sdk` repacks
-  them. A protocol fix lands in the SDK, never as a local copy here. The
+  from npm. `npm run vendor:sdk` installs a local SDK build for testing only,
+  without saving it: never point `package.json` at `vendor/`, which is
+  git-ignored. A protocol fix lands in the SDK, never as a local copy here. The
   app keeps its wording (`services/regby/errors.ts`), the envelope fallback
   (`services/regby/client.ts`), the relay list (`config/regby.ts`), and the
   key handling.

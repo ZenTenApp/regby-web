@@ -19,8 +19,9 @@ page: Back to the role choice does not ask the extension again.
 When the broker's key cannot be verified, or one of its sources is wrong or
 silent, the page tells the broker's operator, even before anyone signs in: a
 NIP-17 message to the "regby Guardian" profile, or "regby-staging Guardian"
-from any build but production's, listing each source with the key it named
-as hex and npub. It comes from a throwaway key the page makes for its
+from any build but production's, that opens with "ReGBY is 2of3" or "ReGBY
+is out of order" and lists each source with the key it named as npub and
+hex. It comes from a throwaway key the page makes for its
 reports, so the user signs nothing and is never named, and the login's broker
 banner and dialog tell the user tech support was notified. Relays keep the
 message for 10 days.
@@ -55,17 +56,18 @@ npm run dev:lan          # https on the LAN, so Paste works on a phone
 | `npm test` | envelope fallback, relay choice and SSH-to-npub parity vectors |
 | `npm run test:coverage` | the same, with coverage to `coverage/` (pull requests show it as a comment) |
 | `npm run hooks:install` | install the pinned gitleaks and enable `.githooks/pre-commit` |
-| `npm run vendor:sdk` | rebuild `../regby-sdk` and repack `vendor/*.tgz` (see below) |
+| `npm run vendor:sdk` | local testing: build `../regby-sdk` and install it over the npm release (see below) |
 
 ## ReGBY SDK
 
 The protocol, the relay round trip and the React hooks come from
-[`@regby/sdk` and `@regby/react`](../regby-sdk). Until they are on npm they
-install from the tarballs in `vendor/`, the files npm would serve, so CI and
-the deploys need no checkout of the SDK. After a change in `../regby-sdk`
-(or another checkout, `REGBY_SDK_DIR=...`), `npm run vendor:sdk` rebuilds and
-repacks both and refreshes `package-lock.json`. Once published, swap the
-`file:vendor/...` entries for versions and delete `vendor/`.
+[`@regby/sdk` and `@regby/react`](../regby-sdk), installed from npm. To try
+an SDK change before it is released, `npm run vendor:sdk` builds
+`../regby-sdk` (or another checkout, `REGBY_SDK_DIR=...`), packs both into
+`vendor/` (git-ignored) and installs those tarballs without saving them:
+`package.json` and `package-lock.json` stay on the npm versions, so CI and
+the deploys run the release. `npm ci` puts the npm release back. Once the SDK
+change is published, raise the versions in `package.json` to it.
 
 ## Deploy
 

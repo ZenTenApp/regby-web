@@ -490,6 +490,14 @@ describe('App: broker', () => {
     expect(fetchMock).toHaveBeenCalledTimes(asked);
   });
 
+  // The SDK's own fetch does this; here so a custom fetch the app may pass later keeps it.
+  it('asks each name past the HTTP cache, so a reload sees a changed key', async () => {
+    const fetchMock = stubNip05(BROKER_NAMES, regby.broker.pubkey);
+    renderApp();
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    for (const [, init] of fetchMock.mock.calls) expect(init?.cache).toBe('no-store');
+  });
+
   it('blocks with the dialog when the second name lists another key', async () => {
     stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey, [SECOND_NAME]: 'cd'.repeat(32) });
     renderApp();
@@ -520,8 +528,8 @@ const reported = (headline: string) =>
 describe('App: reports to Guardian', () => {
   it('reports a silent broker source before any role is picked, once, with what each source named', async () => {
     renderApp();
-    const [report, ...rest] = await reported(`Broker key warning: ${GUARDIAN} did not answer.`);
-    const key = `${regby.broker.pubkey}\n${npub(regby.broker.pubkey)}`;
+    const [report, ...rest] = await reported('ReGBY is 2of3');
+    const key = `${npub(regby.broker.pubkey)}\n${regby.broker.pubkey}`;
     expect(report?.content).toContain(
       `\n\n${FIRST_NAME}\n${key}\n\n${SECOND_NAME}\n${key}\n\n${GUARDIAN}\ndid not answer, or named no usable key\n\nApp: regby-web `,
     );
@@ -533,9 +541,8 @@ describe('App: reports to Guardian', () => {
     const other = 'cd'.repeat(32);
     stubNip05Names({ [FIRST_NAME]: regby.broker.pubkey, [SECOND_NAME]: other });
     renderApp();
-    const [report] = await reported('Broker key mismatch: ');
-    expect(report?.content).toContain('ReGBY is blocked for the user.');
-    expect(report?.content).toContain(`${SECOND_NAME}\n${other}\n${npub(other)}`);
+    const [report] = await reported('ReGBY is out of order');
+    expect(report?.content).toContain(`${SECOND_NAME}\n${npub(other)}\n${other}`);
   });
 
   it('reports from a throwaway key, never asking the signed-in user to sign', async () => {
@@ -543,7 +550,7 @@ describe('App: reports to Guardian', () => {
     const signEvent = vi.spyOn(extension.provider, 'signEvent');
     installExtension(extension.provider);
     renderApp();
-    const [report] = await reported('Broker key warning: ');
+    const [report] = await reported('ReGBY is 2of3');
     // Wait for the sign-in, so the extension could have been asked.
     const merchant = await screen.findByRole<HTMLButtonElement>('button', { name: 'Merchant Role' });
     await waitFor(() => expect(merchant.disabled).toBe(false));
@@ -555,7 +562,7 @@ describe('App: reports to Guardian', () => {
   it('reports no error met in a role', async () => {
     regby.broker.setBusy(true);
     const user = renderApp();
-    await reported('Broker key warning: ');
+    await reported('ReGBY is 2of3');
     await pickRole(user, 'Merchant');
     await user.type(field(), 'hello');
     await user.click(screen.getByRole('button', { name: 'Generate Code' }));
