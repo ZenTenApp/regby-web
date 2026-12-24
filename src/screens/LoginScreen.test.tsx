@@ -86,6 +86,14 @@ describe('LoginScreen', () => {
     expect(onEnvelope).toHaveBeenCalledWith('nip17');
   });
 
+  it.each<[Envelope, string]>([
+    ['nip04', 'NIP-04: relay operators can see the code and who sent it.'],
+    ['nip17', 'NIP-17: relay operators see neither the code nor who sent it.'],
+  ])('says what relay operators see under %s', (envelope, hint) => {
+    renderLogin(DEMO, envelope);
+    expect(query('.segmented-hint').textContent).toBe(hint);
+  });
+
   it('disables the envelope whose cipher the signer lacks', () => {
     const signer: RegbySigner = { ...generateLocalSigner(), nip44: null };
     renderLogin({ status: 'ready', signer, source: 'extension', notice: null }, 'nip04');

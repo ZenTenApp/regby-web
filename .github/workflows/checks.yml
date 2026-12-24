@@ -7,21 +7,30 @@ name: Checks
 # which asks that branch's broker. Meant as required checks on those branches
 # (Settings > Branches > Require status checks): "Typecheck, test and build"
 # and "secrets".
+#
+# A push to one of those branches runs the secret scan alone, on the commits it
+# adds: work lands on staging by direct push too, and the pre-commit hook only
+# guards a clone that enabled it. The deploy workflows test and build a push.
 on:
   pull_request:
+    branches: [main, staging]
+  push:
     branches: [main, staging]
 
 permissions:
   contents: read
 
-# A newer push to the same pull request replaces the running checks.
+# A newer push to the same pull request replaces the running checks. A push
+# run gets a group of its own, so it is never cancelled or replaced: the next
+# push scans only its own commits, and would leave this push's unscanned.
 concurrency:
-  group: checks-${{ github.event.pull_request.number }}
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   check:
     name: Typecheck, test and build
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       table: ${{ steps.coverage.outputs.table }}
@@ -120,30 +129,61 @@ jobs:
           # -f, never -F: -F reads "@path" as a file and turns "true" into a boolean.
           gh api --method "$method" "$url" -f body="$body" --silent
 
-  # Secret scan of every commit the PR adds (gitleaks). The pre-commit hook
-  # (.githooks/pre-commit) catches a key before it becomes history, but only in
-  # a clone that enabled it; this is the backstop for every other clone. No
-  # dependency is installed here, so nothing from the PR's tree executes.
+  # Secret scan of every commit a PR or a push adds (gitleaks). The pre-commit
+  # hook (.githooks/pre-commit) catches a key before it becomes history, but
+  # only in a clone that enabled it; this is the backstop for every other clone.
+  # No dependency is installed here, so nothing from the scanned tree executes.
   #
-  # `pull_request` runs the PR's own copy of this file, so the guarantees below
-  # bind only once branch protection marks this job required. The PR that adds
-  # this job fails here by design: its base has no installer to trust yet.
+  # Both events run the scanned commit's own copy of this file, so the
+  # guarantees below bind a PR only once branch protection marks this job
+  # required, and a push only against honest mistakes: whoever can push can
+  # also edit this job away. The PR or push that adds this job fails here by
+  # design: the commit before it has no installer to trust yet.
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository (full history, for the PR's commit range)
+      - name: Checkout repository (full history, for the commit range)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      # The BASE branch's rules and installer, so a PR can neither allowlist
-      # its own finding nor swap in a "gitleaks" that always passes. The PR's
-      # own .gitleaks.toml, .gitleaksignore and install script are never used.
-      - name: Checkout base (gitleaks rules and installer)
+      # The commits to scan, and the commit whose rules and installer are
+      # trusted: a PR's base, or the branch tip before a push, so neither can
+      # allowlist its own finding. A push that creates the branch has no tip
+      # before it, and a force push leaves the old tip on no ref: both scan the
+      # pushed commit's whole history, with the default branch's rules for a new
+      # branch.
+      - name: Commits to scan
+        id: range
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            trusted=$PR_BASE log="$PR_BASE..$PR_HEAD"
+          elif [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
+            trusted=$DEFAULT_BRANCH log=$AFTER
+          # Fails for an old tip this clone lacks as well as for a rewrite.
+          elif git merge-base --is-ancestor "$BEFORE" "$AFTER" 2>/dev/null; then
+            trusted=$BEFORE log="$BEFORE..$AFTER"
+          else
+            trusted=$BEFORE log=$AFTER
+          fi
+          { echo "trusted=$trusted"; echo "log=$log"; } >> "$GITHUB_OUTPUT"
+
+      # The trusted commit's rules and installer (above), so a change can
+      # neither allowlist its own finding nor swap in a "gitleaks" that always
+      # passes. The scanned tree's own .gitleaks.toml, .gitleaksignore and
+      # install script are never used.
+      - name: Checkout the trusted commit (gitleaks rules and installer)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ steps.range.outputs.trusted }}
           path: .gitleaks-base
           persist-credentials: false
           sparse-checkout: |
@@ -155,35 +195,34 @@ jobs:
       # The pinned, sha256-checked release the pre-commit hook also uses.
       - name: Install gitleaks
         run: |
-          # Never fall back to the PR's copy: a base without the installer means
-          # the pin is missing, and a missing pin must block.
+          # Never fall back to the scanned copy: a base without the installer
+          # means the pin is missing, and a missing pin must block.
           if [ ! -f .gitleaks-base/scripts/install-gitleaks.sh ]; then
-            echo "::error::the base branch has no scripts/install-gitleaks.sh; refusing to run the PR's own copy"
+            echo "::error::the base has no scripts/install-gitleaks.sh; refusing to run the scanned commit's own copy"
             exit 1
           fi
           sh .gitleaks-base/scripts/install-gitleaks.sh "$RUNNER_TEMP/gitleaks-bin"
 
-      - name: Scan the PR's commits
+      - name: Scan the commits
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
+          LOG: ${{ steps.range.outputs.log }}
         run: |
-          # Without --config gitleaks would read the PR's .gitleaks.toml, so a
-          # base with no rules gets the built-in ones explicitly: stricter, never
-          # looser, so deleting the file from the base buys a PR nothing.
-          # gitleaks ALSO reads <source>/.gitleaksignore whatever
-          # --gitleaks-ignore-path says, so the PR's copy is removed first.
+          # Without --config gitleaks would read the scanned .gitleaks.toml, so
+          # a base with no rules gets the built-in ones explicitly: stricter,
+          # never looser, so deleting the file from the base buys a change
+          # nothing. gitleaks ALSO reads <source>/.gitleaksignore whatever
+          # --gitleaks-ignore-path says, so the scanned copy is removed first.
           # The scan reads commits, not the working tree, so nothing is lost.
           rm -f .gitleaksignore
           config="$RUNNER_TEMP/gitleaks.toml"
           if [ -f .gitleaks-base/.gitleaks.toml ]; then
             cp .gitleaks-base/.gitleaks.toml "$config"
           else
-            echo "::warning::the base branch has no .gitleaks.toml; scanning with gitleaks' built-in rules"
+            echo "::warning::the base has no .gitleaks.toml; scanning with gitleaks' built-in rules"
             printf '[extend]\nuseDefault = true\n' > "$config"
           fi
           "$RUNNER_TEMP/gitleaks-bin/gitleaks" git \
-            --log-opts="${BASE}..${HEAD}" \
+            --log-opts="$LOG" \
             --config "$config" \
             --gitleaks-ignore-path .gitleaks-base \
             --redact --no-banner --exit-code 1 \

@@ -90,7 +90,8 @@ No release or tag.
 Every pull request into `main` or `staging` runs
 [.github/workflows/checks.yml](.github/workflows/checks.yml): typecheck,
 tests and a build against the target branch's broker names, so a broken build
-shows on the pull request before the merge deploys it.
+shows on the pull request before the merge deploys it. It also scans every
+commit a pull request or a push to those branches adds for secrets (gitleaks).
 
 Repo secrets: `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PATH_STAGING` (the
 `regby-staging` folder in nostr.box's docroot, emptied of anything the build
