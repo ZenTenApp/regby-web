@@ -15,6 +15,7 @@
     "test:coverage": "vitest run --coverage",
     "test:mutation": "stryker run",
     "hooks:install": "sh scripts/install-gitleaks.sh && git config core.hooksPath .githooks",
+    "prepare": "[ -n \"$CI\" ] || [ ! -f scripts/install-gitleaks.sh ] || ! git rev-parse --git-dir >/dev/null 2>&1 || npm run hooks:install || echo 'Secret scan hook not set up: run npm run hooks:install'",
     "vendor:sdk": "sh scripts/vendor-regby-sdk.sh"
   },
   "dependencies": {

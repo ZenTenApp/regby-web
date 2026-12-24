@@ -42,8 +42,7 @@ they show the key's own npub, a different one.
 ## Run
 
 ```bash
-npm install
-npm run hooks:install    # once per clone: gitleaks scans each commit for secrets
+npm install              # also enables the gitleaks pre-commit scan (`prepare`)
 npm run dev              # http://localhost:5173, against the staging broker
 npm run dev:lan          # https on the LAN, so Paste works on a phone
 ```
@@ -55,7 +54,7 @@ npm run dev:lan          # https on the LAN, so Paste works on a phone
 | `npm run typecheck` | `tsc -b` |
 | `npm test` | envelope fallback, relay choice and SSH-to-npub parity vectors |
 | `npm run test:coverage` | the same, with coverage to `coverage/` (pull requests show it as a comment) |
-| `npm run hooks:install` | install the pinned gitleaks and enable `.githooks/pre-commit` |
+| `npm run hooks:install` | install the pinned gitleaks and enable `.githooks/pre-commit`; `npm install` runs it, outside CI |
 | `npm run vendor:sdk` | local testing: build `../regby-sdk` and install it over the npm release (see below) |
 
 ## ReGBY SDK
