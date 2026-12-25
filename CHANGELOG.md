@@ -4,6 +4,13 @@ All notable changes to this project are documented here.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.1](https://github.com/ZenTenApp/regby-web/compare/v2.1.0...v2.1.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* restore the original NIP-04 hint on the login screen ([789ee78](https://github.com/ZenTenApp/regby-web/commit/789ee784cbddbeb95976a0dbda6ad21198cf0dd9))
+
 # [2.1.0](https://github.com/ZenTenApp/regby-web/compare/v2.0.0...v2.1.0) (2026-12-24)
 
 
