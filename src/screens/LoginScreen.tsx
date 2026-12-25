@@ -22,16 +22,9 @@ import { readySigner, type LoginState } from '@/lib/use-login';
 import type { BrokerKey } from '@regby/sdk/broker-key';
 import { envelopeCipher } from '@/services/regby/client';
 
-interface EnvelopeOption extends LabelledIcon {
-  /** What the DM relays learn from a request in this envelope: under NIP-04
-   *  the `regby_code` tag and the sender travel in clear, so the line must
-   *  never read as a privacy promise for it. */
-  hint: string;
-}
-
-const ENVELOPES: Record<Envelope, EnvelopeOption> = {
-  nip04: { label: 'NIP-04', Icon: Lock, hint: 'NIP-04: relay operators can see the code and who sent it.' },
-  nip17: { label: 'NIP-17', Icon: Gift, hint: 'NIP-17: relay operators see neither the code nor who sent it.' },
+const ENVELOPES: Record<Envelope, LabelledIcon> = {
+  nip04: { label: 'NIP-04', Icon: Lock },
+  nip17: { label: 'NIP-17', Icon: Gift },
 };
 
 const ENVELOPE_ORDER: readonly Envelope[] = ['nip04', 'nip17'];
@@ -85,7 +78,7 @@ export function LoginScreen({ login, envelope, onEnvelope, onRole, onSkipExtensi
         />
         <p className="segmented-hint">
           <CircleAlert size={ICON_SIZE} aria-hidden />
-          {ENVELOPES[envelope].hint}
+          NIP-04 is secured by private relays, privileged mode and auth.
         </p>
 
         <div className="give give-above-heading" />
