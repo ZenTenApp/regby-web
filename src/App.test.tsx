@@ -525,6 +525,9 @@ const reported = (headline: string) =>
     return found;
   });
 
+/** What the SDK reports for a request or redeem the broker never answered. */
+const TIMEOUT_REPORT = 'Middleware did not answer in time, might be unreachable';
+
 describe('App: reports to Guardian', () => {
   it('reports a silent broker source before any role is picked, once, with what each source named', async () => {
     renderApp();
@@ -572,11 +575,11 @@ describe('App: reports to Guardian', () => {
     regby.broker.stop();
     await user.click(screen.getByRole('button', { name: 'Generate Code' }));
     await screen.findByText(REGBY_ERROR_TEXT.timeout);
-    const [report] = await reported('Error while requesting a code: timeout');
+    const [report] = await reported(TIMEOUT_REPORT);
     expect(report?.content).not.toContain('hello');
     // The reporter sends one report at a time, in order: a busy report would be in by now.
     const headlines = (await regby.reports()).map(({ content }) => content.split('\n')[0]);
-    expect(headlines).toEqual(['ReGBY is 2of3', 'Error while requesting a code: timeout']);
+    expect(headlines).toEqual(['ReGBY is 2of3', TIMEOUT_REPORT]);
   });
 });
 
