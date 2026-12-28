@@ -559,7 +559,9 @@ describe('App: reports to Guardian', () => {
     expect(report?.content).not.toContain(extension.signer.pubkey);
   });
 
-  it('reports no error met in a role', async () => {
+  it('reports a broker that does not answer in time, and no other error met in a role', async () => {
+    // Long enough for the busy round trip too, which comes first.
+    sdk.connect = (options) => regby.connect({ ...options, timeouts: { requestMs: 1_000 } });
     regby.broker.setBusy(true);
     const user = renderApp();
     await reported('ReGBY is 2of3');
@@ -567,8 +569,14 @@ describe('App: reports to Guardian', () => {
     await user.type(field(), 'hello');
     await user.click(screen.getByRole('button', { name: 'Generate Code' }));
     await screen.findByText(REGBY_ERROR_TEXT.regby_code_busy);
-    expect(lastAppClient().options.reporter).toBeUndefined();
-    expect(await regby.reports()).toHaveLength(1);
+    regby.broker.stop();
+    await user.click(screen.getByRole('button', { name: 'Generate Code' }));
+    await screen.findByText(REGBY_ERROR_TEXT.timeout);
+    const [report] = await reported('Error while requesting a code: timeout');
+    expect(report?.content).not.toContain('hello');
+    // The reporter sends one report at a time, in order: a busy report would be in by now.
+    const headlines = (await regby.reports()).map(({ content }) => content.split('\n')[0]);
+    expect(headlines).toEqual(['ReGBY is 2of3', 'Error while requesting a code: timeout']);
   });
 });
 

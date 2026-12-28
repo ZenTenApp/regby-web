@@ -25,10 +25,11 @@ hex. It comes from a throwaway key the page makes for its
 reports, so the user signs nothing and is never named, and the login's broker
 banner and dialog tell the user tech support was notified. Relays keep the
 message for 10 days.
-Errors met inside a role (relays, broker, signer, a conflict, a text mismatch)
-are not reported for now; `REPORT_ROLE_ERRORS` in `src/config/regby.ts` turns
-that on. No report ever holds the text, the code, the user's npub or anyone
-else's.
+Inside a role, only a broker that did not answer in time is reported, so the
+operator hears when the broker may be down. Other errors met there (relays, a
+busy broker, signer, a conflict, a text mismatch) are not reported for now;
+`REPORT_ROLE_ERRORS` in `src/config/regby.ts` turns that on. No report ever
+holds the text, the code, the user's npub or anyone else's.
 
 The login with a passphrase-protected Ed25519 OpenSSH key (`SshKeyScreen`)
 stays in the code but is not offered on the login screen. The SSH key uses

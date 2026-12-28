@@ -1,5 +1,5 @@
-import { createRegbyClient, type RegbyClient } from '@regby/sdk/client';
-import { createGuardianReporter, type GuardianReporter } from '@regby/sdk/guardian';
+import { createRegbyClient, RegbyError, type RegbyClient } from '@regby/sdk/client';
+import { createGuardianReporter, type GuardianReporter, type Incident, type IncidentReporter } from '@regby/sdk/guardian';
 import { generateLocalSigner, type RegbySigner } from '@regby/sdk/signers';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -61,19 +61,33 @@ describe('relaysFor', () => {
 });
 
 describe('createClient', () => {
-  // No reporter among the options: Guardian hears of the broker's key alone.
   it.each(['nip04', 'nip17'] as const)('wires a %s client to this deployment and the resolved broker', (envelope) => {
     const signer = generateLocalSigner();
     const broker = 'ab'.repeat(32);
     const client = createClient(signer, envelope, broker, REPORTER);
     expect(createRegbyClient).toHaveBeenLastCalledWith({
       signer,
+      reporter: expect.objectContaining({ report: expect.any(Function) }),
       envelope,
       broker: { pubkey: broker, clockSkewSeconds: REGBY_CLOCK_SKEW_SECONDS },
       relays: relaysFor(envelope),
       clientName: CLIENT_NAME,
     });
     expect(client).toBe(vi.mocked(createRegbyClient).mock.results.at(-1)?.value);
+  });
+
+  // Role errors are off: of those, Guardian hears only a broker that may be down.
+  it('tells Guardian of a broker that did not answer in time, and of no other error met in a role', () => {
+    const report = vi.fn<IncidentReporter['report']>();
+    createClient(generateLocalSigner(), 'nip17', 'ab'.repeat(32), { report });
+    const reporter = vi.mocked(createRegbyClient).mock.lastCall?.[0].reporter;
+    const timeout: Incident = { kind: 'error', action: 'redeem', error: new RegbyError('timeout') };
+    for (const reason of ['regby_code_busy', 'no-relay', 'not-published', 'malformed', 'signer'] as const) {
+      reporter?.report({ kind: 'error', action: 'redeem', error: new RegbyError(reason) });
+    }
+    reporter?.report({ kind: 'code', warning: 'conflict', requestId: 'cd'.repeat(32) });
+    reporter?.report(timeout);
+    expect(report.mock.calls).toEqual([[timeout]]);
   });
 });
 

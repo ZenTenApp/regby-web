@@ -46,9 +46,21 @@ export function createReporter(): GuardianReporter {
   });
 }
 
+/** `reporter` passing on only a broker that did not answer in time: the one
+ *  error in a role that says the broker may be down, so Guardian hears of it
+ *  while the rest stays off. */
+function timeoutsOnly(reporter: IncidentReporter): IncidentReporter {
+  return {
+    report: (incident) => {
+      if (incident.kind === 'error' && incident.error.reason === 'timeout') reporter.report(incident);
+    },
+  };
+}
+
 /** A client for `signer` speaking `envelope`, which must be one it can (see
  *  `usableEnvelope`), to the broker at `brokerPubkey`, as its sources agreed.
- *  It tells `reporter` what it runs into only while `REPORT_ROLE_ERRORS` is on. */
+ *  It tells `reporter` all it runs into while `REPORT_ROLE_ERRORS` is on, and
+ *  only a broker that did not answer in time while it is off. */
 export function createClient(
   signer: RegbySigner,
   envelope: Envelope,
@@ -57,7 +69,7 @@ export function createClient(
 ): RegbyClient {
   return createRegbyClient({
     signer,
-    ...(REPORT_ROLE_ERRORS ? { reporter } : {}),
+    reporter: REPORT_ROLE_ERRORS ? reporter : timeoutsOnly(reporter),
     envelope,
     broker: { pubkey: brokerPubkey, clockSkewSeconds: REGBY_CLOCK_SKEW_SECONDS },
     relays: relaysFor(envelope),

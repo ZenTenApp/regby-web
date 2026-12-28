@@ -39,7 +39,8 @@ export const REGBY_BROKER_SOURCES = DEPLOYMENT.sources;
 export const REGBY_GUARDIAN = DEPLOYMENT.guardian;
 
 /** Whether Guardian also hears what goes wrong inside a role: failed calls,
- *  conflicts, text mismatches. Off for now. The login screen's notice follows it. */
+ *  conflicts, text mismatches. Off for now. A broker that did not answer in
+ *  time is reported either way (`createClient`). */
 export const REPORT_ROLE_ERRORS: boolean = false;
 
 /** The name the login card shows for the broker. */
