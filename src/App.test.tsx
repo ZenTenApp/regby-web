@@ -125,14 +125,6 @@ async function typeCode(user: UserEvent, code: string): Promise<void> {
   await user.keyboard(code);
 }
 
-/**
- * Waits into the next whole second. A NIP-17 request repeated within the
- * same second, same text, has the same message id, so the broker drops it as
- * a duplicate and the client takes the earlier reply: the old code. An SDK
- * issue; until it is fixed there, a regenerate here waits it out.
- */
-const nextSecond = () => delay(1_050 - (Date.now() % 1_000));
-
 const lastAppClient = () => {
   const client = regby.appClients.at(-1);
   if (client === undefined) throw new Error('the app created no client');
@@ -174,7 +166,6 @@ describe('App: merchant', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Warning Please confirm with customer.');
     expect(screen.getByRole('img', { name: 'No ReGBY code' })).toBeTruthy();
 
-    await nextSecond();
     await user.click(screen.getByRole('button', { name: 'Generate' }));
     await codeOnScreen('87654321');
     expect(screen.queryByRole('alert')).toBeNull();
@@ -186,7 +177,6 @@ describe('App: merchant', () => {
     const user = renderApp();
     await pickRole(user, 'Merchant');
     await generate(user, 'hello', '11111111');
-    await nextSecond();
     await user.click(screen.getByRole('button', { name: 'Generate a new code' }));
     await codeOnScreen('22222222');
     await regby.peer().redeem('11111111');
@@ -224,7 +214,6 @@ describe('App: merchant', () => {
     await pickRole(user, 'Merchant');
     await generate(user, 'hello', '12345678');
     regby.broker.setBusy(true);
-    await nextSecond();
     await user.click(screen.getByRole('button', { name: 'Generate a new code' }));
     expect(await screen.findByText(REGBY_ERROR_TEXT.regby_code_busy)).toBeTruthy();
     await back(user);
